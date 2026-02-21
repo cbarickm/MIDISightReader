@@ -6,8 +6,15 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		6D8D26FE2F4955F500E9281A /* CoreMIDI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6D8D26FD2F4955F500E9281A /* CoreMIDI.framework */; };
+		6D8D27042F4961FC00E9281A /* piano.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 6D8D27032F4961FC00E9281A /* piano.sf2 */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		6D8D26E42F49422B00E9281A /* MIDISightReader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MIDISightReader.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6D8D26FD2F4955F500E9281A /* CoreMIDI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMIDI.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.2.sdk/System/Library/Frameworks/CoreMIDI.framework; sourceTree = DEVELOPER_DIR; };
+		6D8D27032F4961FC00E9281A /* piano.sf2 */ = {isa = PBXFileReference; lastKnownFileType = file; path = piano.sf2; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -23,6 +30,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6D8D26FE2F4955F500E9281A /* CoreMIDI.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -33,7 +41,9 @@
 			isa = PBXGroup;
 			children = (
 				6D8D26E62F49422B00E9281A /* MIDISightReader */,
+				6D8D26FC2F4955F500E9281A /* Frameworks */,
 				6D8D26E52F49422B00E9281A /* Products */,
+				6D8D27032F4961FC00E9281A /* piano.sf2 */,
 			);
 			sourceTree = "<group>";
 		};
@@ -43,6 +53,14 @@
 				6D8D26E42F49422B00E9281A /* MIDISightReader.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		6D8D26FC2F4955F500E9281A /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				6D8D26FD2F4955F500E9281A /* CoreMIDI.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -109,6 +127,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6D8D27042F4961FC00E9281A /* piano.sf2 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
