@@ -39,6 +39,7 @@ struct NotePool: Identifiable, Hashable {
     static let allPools: [NotePool] = [
         NotePool(title: "Middle C", notes: [60]),
         NotePool(title: "C-Position, RH", notes: [60, 62, 64, 65, 67]), // C4, D4, E4, F4, G4
+        NotePool(title: "C-Position, LH", notes: [48, 50, 52, 53, 55]), // C3, D3, E3, F3, G3
         NotePool(title: "C-Position, Both Hands", notes: [60, 62, 64, 65, 67, 48, 50, 52, 53, 55]) // RH: C4–G4, LH: C3–G3
     ]
 }
