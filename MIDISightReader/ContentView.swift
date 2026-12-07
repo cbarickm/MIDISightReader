@@ -48,7 +48,7 @@ struct ContentView: View {
                 heldAccidental = .natural
             }
         }
-        .onKeyPress(.upArrow) { _ in
+        .onKeyPress(.upArrow, phases: .down) { _ in
             heldAccidental = .sharp
             return .handled
         }
@@ -56,7 +56,7 @@ struct ContentView: View {
             heldAccidental = .natural
             return .handled
         }
-        .onKeyPress(.downArrow) { _ in
+        .onKeyPress(.downArrow, phases: .down) { _ in
             heldAccidental = .flat
             return .handled
         }
