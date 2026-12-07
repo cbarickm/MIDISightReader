@@ -64,13 +64,19 @@ func pitchClass(for letter: NoteLetter, accidental: NoteAccidental) -> Int {
     return ((raw % 12) + 12) % 12
 }
 
+/// Whether the black keys are spelled as sharps (C♯) or flats (B♭).
+enum SpellingPreference: String, Sendable {
+    case sharps
+    case flats
+}
+
 /// How a MIDI note number is spelled: a letter plus an accidental.
 struct NoteSpelling: Equatable {
     var letter: NoteLetter
     var accidental: NoteAccidental
 
-    /// Sharps are preferred for black keys (C♯ rather than D♭).
-    private static let byPitchClass: [NoteSpelling] = [
+    /// Sharp spellings, for C, G and D major.
+    private static let sharpTable: [NoteSpelling] = [
         NoteSpelling(letter: .c, accidental: .natural),   // 0
         NoteSpelling(letter: .c, accidental: .sharp),     // 1
         NoteSpelling(letter: .d, accidental: .natural),   // 2
@@ -85,15 +91,34 @@ struct NoteSpelling: Equatable {
         NoteSpelling(letter: .b, accidental: .natural)    // 11
     ]
 
+    /// Flat spellings, for F and B♭ major.
+    private static let flatTable: [NoteSpelling] = [
+        NoteSpelling(letter: .c, accidental: .natural),   // 0
+        NoteSpelling(letter: .d, accidental: .flat),      // 1
+        NoteSpelling(letter: .d, accidental: .natural),   // 2
+        NoteSpelling(letter: .e, accidental: .flat),      // 3
+        NoteSpelling(letter: .e, accidental: .natural),   // 4
+        NoteSpelling(letter: .f, accidental: .natural),   // 5
+        NoteSpelling(letter: .g, accidental: .flat),      // 6
+        NoteSpelling(letter: .g, accidental: .natural),   // 7
+        NoteSpelling(letter: .a, accidental: .flat),      // 8
+        NoteSpelling(letter: .a, accidental: .natural),   // 9
+        NoteSpelling(letter: .b, accidental: .flat),      // 10
+        NoteSpelling(letter: .b, accidental: .natural)    // 11
+    ]
+
     init(letter: NoteLetter, accidental: NoteAccidental) {
         self.letter = letter
         self.accidental = accidental
     }
 
-    /// Spelling of a MIDI note number, e.g. 61 -> C♯.
-    init(note: UInt32) {
+    /// Spelling of a MIDI note number, e.g. 61 -> C♯ in a sharp key,
+    /// 70 -> B♭ in a flat one.
+    init(note: UInt32, preferring preference: SpellingPreference = .sharps) {
         let pitchClass = Int(note % 12)
-        self = NoteSpelling.byPitchClass[pitchClass]
+        self = preference == .flats
+            ? NoteSpelling.flatTable[pitchClass]
+            : NoteSpelling.sharpTable[pitchClass]
     }
 
     /// True when a typed letter and held accidental name this spelling.

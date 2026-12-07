@@ -27,6 +27,7 @@ struct ContentView: View {
                 .pickerStyle(.menu)
                 .onChange(of: selectedPool) { _, newPool in
                     midiManager.currentPool = newPool.notes
+                    midiManager.currentSpelling = newPool.spelling
                     midiManager.currentNote = newPool.notes.randomElement() ?? midiManager.currentNote
                     midiManager.feedbackText = nil
                     keyboardFocused = true
@@ -49,7 +50,8 @@ struct ContentView: View {
                 note: midiManager.currentNote,
                 feedbackText: midiManager.feedbackText,
                 showBassStaff: selectedPool.notes.contains(where: { $0 < 60 }),
-                scale: CGFloat(staffScalePercent) / 100
+                scale: CGFloat(staffScalePercent) / 100,
+                spelling: selectedPool.spelling
             )
 
             Text("Type a note letter  ·  hold \u{2191} for \u{266F}  ·  hold \u{2193} for \u{266D}")

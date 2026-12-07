@@ -11,6 +11,7 @@ final class MIDIManager {
     var feedbackText: String? = nil
     var isConnected: Bool = false
     var currentPool: Set<UInt32> = NotePool.allPools[0].notes
+    var currentSpelling: SpellingPreference = NotePool.allPools[0].spelling
     var currentNote: UInt32 = NotePool.allPools[0].notes.randomElement() ?? 60
     var activeNotes: Set<UInt32> = []
 
@@ -107,7 +108,7 @@ final class MIDIManager {
     @MainActor
     private func judge(typed letter: NoteLetter, accidental: NoteAccidental) {
         guard !isAwaitingAdvance else { return }
-        let target = NoteSpelling(note: currentNote)
+        let target = NoteSpelling(note: currentNote, preferring: currentSpelling)
         if target.matches(letter: letter, accidental: accidental) {
             registerCorrectAnswer()
         } else {

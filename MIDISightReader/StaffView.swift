@@ -14,6 +14,10 @@ struct StaffView: View {
     /// by the canvas transform, so every proportion below stays scale-independent.
     var scale: CGFloat = 1.0
 
+    /// How black keys are spelled in the current pool, which decides whether an
+    /// accidental sign is drawn and whether it is a sharp or a flat.
+    var spelling: SpellingPreference = .sharps
+
     /// When the current answer feedback began; nil when nothing is playing.
     @State private var feedbackStartedAt: Date?
 
@@ -146,6 +150,7 @@ struct StaffView: View {
         let noteHeadWidth: CGFloat = 11
         let noteHeadHeight: CGFloat = 8
         let centre = CGPoint(x: noteX + feedback.offsetX, y: noteY)
+        let noteSpelling = NoteSpelling(note: note, preferring: spelling)
 
         context.drawLayer { layer in
             layer.opacity = feedback.opacity
@@ -159,6 +164,15 @@ struct StaffView: View {
                                   width: noteHeadWidth,
                                   height: noteHeadHeight)
             layer.fill(Path(ellipseIn: headRect), with: .color(.primary))
+
+            // The accidental sits in its own column, left of the note head,
+            // and shares the head's motion during feedback.
+            if noteSpelling.accidental != .natural {
+                drawAccidental(noteSpelling.accidental,
+                               context: layer,
+                               at: CGPoint(x: centre.x - noteHeadWidth / 2 - 11,
+                                           y: centre.y))
+            }
 
             // Stem up below the middle line, down at or above it.
             let middlePosition = bottomPosition + 4
@@ -182,6 +196,27 @@ struct StaffView: View {
 
         if let burst = feedback.burst {
             drawBurst(context: context, centre: CGPoint(x: noteX, y: noteY), progress: burst)
+        }
+    }
+
+    /// Stamp an accidental sign from its vector strokes, so it stays crisp at
+    /// every zoom and never depends on a font carrying the glyph.
+    private func drawAccidental(_ accidental: NoteAccidental,
+                                context: GraphicsContext,
+                                at centre: CGPoint) {
+        for stroke in accidentalGlyph(accidental, at: centre, spacing: staffLineSpacing) {
+            var path = Path()
+            for command in stroke.commands {
+                switch command {
+                case .move(let point):
+                    path.move(to: point)
+                case .line(let point):
+                    path.addLine(to: point)
+                case .curve(let to, let control1, let control2):
+                    path.addCurve(to: to, control1: control1, control2: control2)
+                }
+            }
+            context.stroke(path, with: .color(.primary), lineWidth: stroke.lineWidth)
         }
     }
 
