@@ -26,7 +26,11 @@ struct ContentView: View {
                 midiManager.feedbackText = nil
             }
 
-            StaffView(note: midiManager.currentNote, feedbackText: midiManager.feedbackText)
+            StaffView(
+                note: midiManager.currentNote,
+                feedbackText: midiManager.feedbackText,
+                showBassStaff: selectedPool.notes.contains(where: { $0 < 60 })
+            )
         }
         .padding()
         .overlay(alignment: .topLeading) {

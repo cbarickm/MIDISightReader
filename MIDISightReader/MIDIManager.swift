@@ -89,7 +89,7 @@ final class MIDIManager {
     nonisolated private func handleNoteOn(note: UInt32, velocity: UInt32) {
         audioEngine.noteOn(note: UInt8(note), velocity: UInt8(velocity))
         Task { @MainActor in
-            self.activeNotes.insert(note)
+            guard self.activeNotes.insert(note).inserted else { return }
             if note == self.currentNote {
                 self.feedbackText = "CORRECT"
                 self.currentNote = self.pickRandomNote()
