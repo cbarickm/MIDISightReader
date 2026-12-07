@@ -106,6 +106,7 @@ final class MIDIManager {
 
     @MainActor
     private func judge(typed letter: NoteLetter, accidental: NoteAccidental) {
+        guard !isAwaitingAdvance else { return }
         let target = NoteSpelling(note: currentNote)
         if target.matches(letter: letter, accidental: accidental) {
             registerCorrectAnswer()
@@ -116,15 +117,24 @@ final class MIDIManager {
 
     // MARK: - Feedback
 
+    /// True while the correct-answer burst is playing. Input is ignored until
+    /// the next note is dealt, so a fast double-press can't score twice.
+    private var isAwaitingAdvance = false
+
     @MainActor
     private func registerCorrectAnswer() {
+        guard !isAwaitingAdvance else { return }
+        isAwaitingAdvance = true
         feedbackText = "CORRECT"
-        currentNote = pickRandomNote()
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1))
+            // Let the note burst before the next one is dealt, so the effect
+            // lands on the note that was actually answered.
+            try? await Task.sleep(for: .milliseconds(700))
             if self.feedbackText == "CORRECT" {
                 self.feedbackText = nil
             }
+            self.currentNote = self.pickRandomNote()
+            self.isAwaitingAdvance = false
         }
     }
 
@@ -144,6 +154,7 @@ final class MIDIManager {
         audioEngine.noteOn(note: UInt8(clamping: note), velocity: UInt8(clamping: velocity))
         Task { @MainActor in
             guard self.activeNotes.insert(note).inserted else { return }
+            guard !self.isAwaitingAdvance else { return }
             if note == self.currentNote {
                 self.registerCorrectAnswer()
             } else {

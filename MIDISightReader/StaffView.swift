@@ -14,6 +14,9 @@ struct StaffView: View {
     /// by the canvas transform, so every proportion below stays scale-independent.
     var scale: CGFloat = 1.0
 
+    /// When the current answer feedback began; nil when nothing is playing.
+    @State private var feedbackStartedAt: Date?
+
     private let staffLineSpacing: CGFloat = 12.0
     private let topMargin: CGFloat = 60.0
     private let leftPadding: CGFloat = 20.0
@@ -29,47 +32,53 @@ struct StaffView: View {
     private let bassCutoff: UInt32 = 60
 
     var body: some View {
-        Canvas { context, size in
-            context.scaleBy(x: scale, y: scale)
-            // The canvas is `scale` times the logical layout, so divide before
-            // laying anything out or the staff lines would run off the view.
-            let logicalWidth = size.width / scale
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0,
+                                paused: feedbackStartedAt == nil)) { timeline in
+            Canvas { context, size in
+                context.scaleBy(x: scale, y: scale)
+                // The canvas is `scale` times the logical layout, so divide before
+                // laying anything out or the staff lines would run off the view.
+                let logicalWidth = size.width / scale
 
-            let trebleBottomY = topMargin + 4 * staffLineSpacing
-            let noteX = leftPadding + clefRegionWidth + 28
+                let trebleBottomY = topMargin + 4 * staffLineSpacing
+                let noteX = leftPadding + clefRegionWidth + 28
+                let feedback = currentFeedback(at: timeline.date)
 
-            let gLineY     = trebleBottomY - staffLineSpacing
-            let clefHeight = (gLineY - (topMargin - staffLineSpacing)) / 0.6511 * 1.242
-            let clefWidth  = clefHeight * (95.116 / 153.12)
-            let clefRect   = CGRect(x: leftPadding, y: gLineY - 0.6511 * clefHeight,
-                                    width: clefWidth, height: clefHeight)
-            context.draw(context.resolve(Image("Treble_clef")), in: clefRect)
+                let gLineY     = trebleBottomY - staffLineSpacing
+                let clefHeight = (gLineY - (topMargin - staffLineSpacing)) / 0.6511 * 1.242
+                let clefWidth  = clefHeight * (95.116 / 153.12)
+                let clefRect   = CGRect(x: leftPadding, y: gLineY - 0.6511 * clefHeight,
+                                        width: clefWidth, height: clefHeight)
+                context.draw(context.resolve(Image("Treble_clef")), in: clefRect)
 
-            drawStaffLines(context: context, width: logicalWidth, bottomLineY: trebleBottomY)
+                drawStaffLines(context: context, width: logicalWidth, bottomLineY: trebleBottomY)
 
-            var bassBottomY: CGFloat? = nil
-            if showBassStaff {
-                let staffGap        = staffLineSpacing * 2
-                let bottomY         = trebleBottomY + staffGap + 4 * staffLineSpacing
-                let bassFLineY      = bottomY - 3 * staffLineSpacing
-                let bassClefHeight  = (bottomY - bassFLineY) / (1.0 - 0.3372) * 0.80
-                let bassClefWidth   = bassClefHeight * (41.161 / 47.605)
-                let bassClefTop     = bassFLineY - 0.3372 * bassClefHeight
-                let bassClefRect    = CGRect(x: leftPadding, y: bassClefTop,
-                                            width: bassClefWidth, height: bassClefHeight)
-                context.draw(context.resolve(Image("Bass_clef")), in: bassClefRect)
-                drawStaffLines(context: context, width: logicalWidth, bottomLineY: bottomY)
-                bassBottomY = bottomY
-            }
+                var bassBottomY: CGFloat? = nil
+                if showBassStaff {
+                    let staffGap        = staffLineSpacing * 2
+                    let bottomY         = trebleBottomY + staffGap + 4 * staffLineSpacing
+                    let bassFLineY      = bottomY - 3 * staffLineSpacing
+                    let bassClefHeight  = (bottomY - bassFLineY) / (1.0 - 0.3372) * 0.80
+                    let bassClefWidth   = bassClefHeight * (41.161 / 47.605)
+                    let bassClefTop     = bassFLineY - 0.3372 * bassClefHeight
+                    let bassClefRect    = CGRect(x: leftPadding, y: bassClefTop,
+                                                width: bassClefWidth, height: bassClefHeight)
+                    context.draw(context.resolve(Image("Bass_clef")), in: bassClefRect)
+                    drawStaffLines(context: context, width: logicalWidth, bottomLineY: bottomY)
+                    bassBottomY = bottomY
+                }
 
-            // Draw the note last so it sits on top of both staves. Left-hand
-            // notes are placed on the bass staff; middle C and above use treble.
-            if let bassBottomY, note < bassCutoff {
-                drawNote(context: context, bottomLineY: bassBottomY,
-                         bottomPosition: bassBottomPosition, noteX: noteX, note: note)
-            } else {
-                drawNote(context: context, bottomLineY: trebleBottomY,
-                         bottomPosition: trebleBottomPosition, noteX: noteX, note: note)
+                // Draw the note last so it sits on top of both staves. Left-hand
+                // notes are placed on the bass staff; middle C and above use treble.
+                if let bassBottomY, note < bassCutoff {
+                    drawNote(context: context, bottomLineY: bassBottomY,
+                             bottomPosition: bassBottomPosition, noteX: noteX,
+                             note: note, feedback: feedback)
+                } else {
+                    drawNote(context: context, bottomLineY: trebleBottomY,
+                             bottomPosition: trebleBottomPosition, noteX: noteX,
+                             note: note, feedback: feedback)
+                }
             }
         }
         .frame(height: (showBassStaff
@@ -83,6 +92,17 @@ struct StaffView: View {
                     .padding(.bottom, 4 * scale)
             }
         }
+        .onChange(of: feedbackText) { _, newValue in
+            feedbackStartedAt = newValue == nil ? nil : Date()
+        }
+    }
+
+    /// Motion for the note at this frame, or a still note when idle.
+    private func currentFeedback(at date: Date) -> NoteFeedback {
+        guard let started = feedbackStartedAt, let text = feedbackText else {
+            return NoteFeedback()
+        }
+        return noteFeedback(elapsed: date.timeIntervalSince(started), correct: text == "CORRECT")
     }
 
     private func drawStaffLines(context: GraphicsContext, width: CGFloat, bottomLineY: CGFloat) {
@@ -114,40 +134,75 @@ struct StaffView: View {
                           bottomLineY: CGFloat,
                           bottomPosition: Int,
                           noteX: CGFloat,
-                          note: UInt32) {
+                          note: UInt32,
+                          feedback: NoteFeedback) {
         let position = staffPosition(for: note)
         let noteY = yPosition(for: position, bottomLineY: bottomLineY, bottomPosition: bottomPosition)
 
+        // Ledger lines are staff furniture: they stay put while the note moves.
         drawLedgerLines(context: context, position: position, bottomLineY: bottomLineY,
                         bottomPosition: bottomPosition, noteX: noteX)
 
         let noteHeadWidth: CGFloat = 11
         let noteHeadHeight: CGFloat = 8
-        let noteHeadRect = CGRect(
-            x: noteX - noteHeadWidth / 2,
-            y: noteY - noteHeadHeight / 2,
-            width: noteHeadWidth,
-            height: noteHeadHeight
-        )
-        context.fill(Path(ellipseIn: noteHeadRect), with: .color(.primary))
+        let centre = CGPoint(x: noteX + feedback.offsetX, y: noteY)
 
-        // Stem up below the middle line, down at or above it.
-        let middlePosition = bottomPosition + 4
-        let stemUp = position < middlePosition
-        if stemUp {
-            let stemX = noteX + noteHeadWidth / 2 - 1
-            let stemPath = Path { p in
-                p.move(to: CGPoint(x: stemX, y: noteY))
-                p.addLine(to: CGPoint(x: stemX, y: noteY - staffLineSpacing * 3.5))
+        context.drawLayer { layer in
+            layer.opacity = feedback.opacity
+            // Scale about the note head so it grows and collapses in place.
+            layer.translateBy(x: centre.x, y: centre.y)
+            layer.scaleBy(x: feedback.scale, y: feedback.scale)
+            layer.translateBy(x: -centre.x, y: -centre.y)
+
+            let headRect = CGRect(x: centre.x - noteHeadWidth / 2,
+                                  y: centre.y - noteHeadHeight / 2,
+                                  width: noteHeadWidth,
+                                  height: noteHeadHeight)
+            layer.fill(Path(ellipseIn: headRect), with: .color(.primary))
+
+            // Stem up below the middle line, down at or above it.
+            let middlePosition = bottomPosition + 4
+            let stemUp = position < middlePosition
+            if stemUp {
+                let stemX = centre.x + noteHeadWidth / 2 - 1
+                let stemPath = Path { p in
+                    p.move(to: CGPoint(x: stemX, y: centre.y))
+                    p.addLine(to: CGPoint(x: stemX, y: centre.y - staffLineSpacing * 3.5))
+                }
+                layer.stroke(stemPath, with: .color(.primary), lineWidth: 1.4)
+            } else {
+                let stemX = centre.x - noteHeadWidth / 2 + 1
+                let stemPath = Path { p in
+                    p.move(to: CGPoint(x: stemX, y: centre.y))
+                    p.addLine(to: CGPoint(x: stemX, y: centre.y + staffLineSpacing * 3.5))
+                }
+                layer.stroke(stemPath, with: .color(.primary), lineWidth: 1.4)
             }
-            context.stroke(stemPath, with: .color(.primary), lineWidth: 1.4)
-        } else {
-            let stemX = noteX - noteHeadWidth / 2 + 1
-            let stemPath = Path { p in
-                p.move(to: CGPoint(x: stemX, y: noteY))
-                p.addLine(to: CGPoint(x: stemX, y: noteY + staffLineSpacing * 3.5))
-            }
-            context.stroke(stemPath, with: .color(.primary), lineWidth: 1.4)
+        }
+
+        if let burst = feedback.burst {
+            drawBurst(context: context, centre: CGPoint(x: noteX, y: noteY), progress: burst)
+        }
+    }
+
+    /// Sparks flying out from the note head when the answer is right.
+    private func drawBurst(context: GraphicsContext, centre: CGPoint, progress: Double) {
+        guard progress < 1 else { return }
+        var spark = context
+        spark.opacity = 1 - progress
+
+        let count = 12
+        let maxRadius: CGFloat = 34
+        for i in 0..<count {
+            let angle = Double(i) * (2 * Double.pi / Double(count)) + 0.35
+            // Vary the reach so the ring doesn't look mechanical.
+            let reach = CGFloat(0.7 + 0.3 * sin(Double(i) * 2.399))
+            let radius = CGFloat(progress) * maxRadius * reach
+            let x = centre.x + CGFloat(cos(angle)) * radius
+            let y = centre.y + CGFloat(sin(angle)) * radius
+            let size = CGFloat(4 * (1 - progress)) + 1
+            let rect = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
+            spark.fill(Path(ellipseIn: rect), with: .color(.primary))
         }
     }
 
