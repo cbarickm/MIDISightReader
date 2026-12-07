@@ -12,6 +12,9 @@ struct ContentView: View {
     @State private var selectedPool: NotePool = NotePool.allPools[0]
     @State private var showMIDIDebug = false
 
+    @FocusState private var keyboardFocused: Bool
+    @State private var heldAccidental: NoteAccidental = .natural
+
     var body: some View {
         VStack(spacing: 24) {
             Picker("Note Pool", selection: $selectedPool) {
@@ -24,11 +27,51 @@ struct ContentView: View {
                 midiManager.currentPool = newPool.notes
                 midiManager.currentNote = newPool.notes.randomElement() ?? midiManager.currentNote
                 midiManager.feedbackText = nil
+                keyboardFocused = true
             }
 
             StaffView(note: midiManager.currentNote, feedbackText: midiManager.feedbackText)
+
+            Text("Type a note letter  ·  hold \u{2191} for \u{266F}  ·  hold \u{2193} for \u{266D}")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
         .padding()
+        .contentShape(Rectangle())
+        .onTapGesture { keyboardFocused = true }
+        .focusable()
+        .focused($keyboardFocused)
+        .focusEffectDisabled()
+        .onAppear { keyboardFocused = true }
+        .onChange(of: keyboardFocused) { _, isFocused in
+            if !isFocused {
+                heldAccidental = .natural
+            }
+        }
+        .onKeyPress(.upArrow) {
+            heldAccidental = .sharp
+            return .handled
+        }
+        .onKeyPress(.upArrow, phases: .up) {
+            heldAccidental = .natural
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            heldAccidental = .flat
+            return .handled
+        }
+        .onKeyPress(.downArrow, phases: .up) {
+            heldAccidental = .natural
+            return .handled
+        }
+        .onKeyPress(phases: .down) { press in
+            guard let character = press.characters.first,
+                  let letter = NoteLetter(character: character) else {
+                return .ignored
+            }
+            midiManager.handleTypedNote(letter: letter, accidental: heldAccidental)
+            return .handled
+        }
         .overlay(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 4) {
                 Button {

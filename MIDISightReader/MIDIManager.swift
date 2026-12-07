@@ -86,17 +86,68 @@ final class MIDIManager {
         currentPool.randomElement() ?? currentNote
     }
 
+    // MARK: - Typing keyboard
+
+    /// Judges a note typed on a standard keyboard against the note currently
+    /// on the staff, and sounds the typed note so a wrong answer is audible.
+    nonisolated func handleTypedNote(letter: NoteLetter, accidental: NoteAccidental) {
+        Task { @MainActor in
+            // Play in the staff note's octave so the comparison is like for like,
+            // clamped to the valid MIDI range for high notes.
+            let octaveBase = (self.currentNote / 12) * 12
+            let played = min(octaveBase + UInt32(pitchClass(for: letter, accidental: accidental)), 127)
+            self.audioEngine.noteOn(note: UInt8(clamping: played), velocity: 100)
+            try? await Task.sleep(for: .milliseconds(220))
+            self.audioEngine.noteOff(note: UInt8(clamping: played))
+
+            self.judge(typed: letter, accidental: accidental)
+        }
+    }
+
+    @MainActor
+    private func judge(typed letter: NoteLetter, accidental: NoteAccidental) {
+        let target = NoteSpelling(note: currentNote)
+        if target.matches(letter: letter, accidental: accidental) {
+            registerCorrectAnswer()
+        } else {
+            registerWrongAnswer()
+        }
+    }
+
+    // MARK: - Feedback
+
+    @MainActor
+    private func registerCorrectAnswer() {
+        feedbackText = "CORRECT"
+        currentNote = pickRandomNote()
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            if self.feedbackText == "CORRECT" {
+                self.feedbackText = nil
+            }
+        }
+    }
+
+    /// Clears itself so one wrong note doesn't leave the screen red forever.
+    @MainActor
+    private func registerWrongAnswer() {
+        feedbackText = "INCORRECT"
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            if self.feedbackText == "INCORRECT" {
+                self.feedbackText = nil
+            }
+        }
+    }
+
     nonisolated private func handleNoteOn(note: UInt32, velocity: UInt32) {
-        audioEngine.noteOn(note: UInt8(note), velocity: UInt8(velocity))
+        audioEngine.noteOn(note: UInt8(clamping: note), velocity: UInt8(clamping: velocity))
         Task { @MainActor in
             self.activeNotes.insert(note)
             if note == self.currentNote {
-                self.feedbackText = "CORRECT"
-                self.currentNote = self.pickRandomNote()
-                try? await Task.sleep(for: .seconds(1))
-                self.feedbackText = nil
+                self.registerCorrectAnswer()
             } else {
-                self.feedbackText = "INCORRECT"
+                self.registerWrongAnswer()
             }
         }
     }
