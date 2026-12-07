@@ -129,7 +129,7 @@ final class MIDIManager {
         Task { @MainActor in
             // Let the note burst before the next one is dealt, so the effect
             // lands on the note that was actually answered.
-            try? await Task.sleep(for: .milliseconds(700))
+            try? await Task.sleep(for: .milliseconds(350))
             if self.feedbackText == "CORRECT" {
                 self.feedbackText = nil
             }
@@ -143,7 +143,7 @@ final class MIDIManager {
     private func registerWrongAnswer() {
         feedbackText = "INCORRECT"
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(600))
+            try? await Task.sleep(for: .milliseconds(300))
             if self.feedbackText == "INCORRECT" {
                 self.feedbackText = nil
             }

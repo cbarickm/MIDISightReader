@@ -22,8 +22,11 @@ struct NoteFeedback: Equatable {
 }
 
 /// Duration of each effect, in seconds.
-let correctBurstDuration: TimeInterval = 0.55
-let incorrectShakeDuration: TimeInterval = 0.45
+let correctBurstDuration: TimeInterval = 0.275
+let incorrectShakeDuration: TimeInterval = 0.225
+/// Oscillation rate of the buzz. Kept as a frequency rather than a cycle count
+/// so shortening the effect doesn't push it past what 60 fps can render.
+let shakeFrequency: Double = 20
 
 /// Motion for a note `elapsed` seconds into its feedback.
 func noteFeedback(elapsed: TimeInterval, correct: Bool) -> NoteFeedback {
@@ -51,9 +54,9 @@ func noteFeedback(elapsed: TimeInterval, correct: Bool) -> NoteFeedback {
     guard t < incorrectShakeDuration else {
         return NoteFeedback(isFinished: true)
     }
-    // Nine oscillations across the duration, amplitude decaying to zero.
+    // Amplitude decays to zero across the duration at a fixed buzz rate.
     let p = t / incorrectShakeDuration
     let decay = CGFloat(1 - p)
-    let dx = CGFloat(sin(t * 2 * Double.pi * 9)) * 5 * decay
+    let dx = CGFloat(sin(t * 2 * Double.pi * shakeFrequency)) * 5 * decay
     return NoteFeedback(offsetX: dx, scale: 1, opacity: 1, burst: nil, isFinished: false)
 }
