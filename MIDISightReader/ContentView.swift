@@ -14,26 +14,42 @@ struct ContentView: View {
 
     @FocusState private var keyboardFocused: Bool
     @State private var heldAccidental: NoteAccidental = .natural
+    @AppStorage("staffScalePercent") private var staffScalePercent = 100
 
     var body: some View {
         VStack(spacing: 24) {
-            Picker("Note Pool", selection: $selectedPool) {
-                ForEach(NotePool.allPools) { pool in
-                    Text(pool.title).tag(pool)
+            HStack(spacing: 20) {
+                Picker("Note Pool", selection: $selectedPool) {
+                    ForEach(NotePool.allPools) { pool in
+                        Text(pool.title).tag(pool)
+                    }
                 }
-            }
-            .pickerStyle(.menu)
-            .onChange(of: selectedPool) { _, newPool in
-                midiManager.currentPool = newPool.notes
-                midiManager.currentNote = newPool.notes.randomElement() ?? midiManager.currentNote
-                midiManager.feedbackText = nil
-                keyboardFocused = true
+                .pickerStyle(.menu)
+                .onChange(of: selectedPool) { _, newPool in
+                    midiManager.currentPool = newPool.notes
+                    midiManager.currentNote = newPool.notes.randomElement() ?? midiManager.currentNote
+                    midiManager.feedbackText = nil
+                    keyboardFocused = true
+                }
+
+                Picker("Size", selection: $staffScalePercent) {
+                    Text("100%").tag(100)
+                    Text("150%").tag(150)
+                    Text("200%").tag(200)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: staffScalePercent) { _, _ in
+                    keyboardFocused = true
+                }
             }
 
             StaffView(
                 note: midiManager.currentNote,
                 feedbackText: midiManager.feedbackText,
-                showBassStaff: selectedPool.notes.contains(where: { $0 < 60 })
+                showBassStaff: selectedPool.notes.contains(where: { $0 < 60 }),
+                scale: CGFloat(staffScalePercent) / 100
             )
 
             Text("Type a note letter  ·  hold \u{2191} for \u{266F}  ·  hold \u{2193} for \u{266D}")

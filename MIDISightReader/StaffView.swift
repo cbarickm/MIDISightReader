@@ -10,6 +10,10 @@ struct StaffView: View {
     let feedbackText: String?
     let showBassStaff: Bool
 
+    /// Display magnification. Geometry is laid out in logical points and scaled
+    /// by the canvas transform, so every proportion below stays scale-independent.
+    var scale: CGFloat = 1.0
+
     private let staffLineSpacing: CGFloat = 12.0
     private let topMargin: CGFloat = 60.0
     private let leftPadding: CGFloat = 20.0
@@ -26,6 +30,11 @@ struct StaffView: View {
 
     var body: some View {
         Canvas { context, size in
+            context.scaleBy(x: scale, y: scale)
+            // The canvas is `scale` times the logical layout, so divide before
+            // laying anything out or the staff lines would run off the view.
+            let logicalWidth = size.width / scale
+
             let trebleBottomY = topMargin + 4 * staffLineSpacing
             let noteX = leftPadding + clefRegionWidth + 28
 
@@ -36,7 +45,7 @@ struct StaffView: View {
                                     width: clefWidth, height: clefHeight)
             context.draw(context.resolve(Image("Treble_clef")), in: clefRect)
 
-            drawStaffLines(context: context, size: size, bottomLineY: trebleBottomY)
+            drawStaffLines(context: context, width: logicalWidth, bottomLineY: trebleBottomY)
 
             var bassBottomY: CGFloat? = nil
             if showBassStaff {
@@ -49,7 +58,7 @@ struct StaffView: View {
                 let bassClefRect    = CGRect(x: leftPadding, y: bassClefTop,
                                             width: bassClefWidth, height: bassClefHeight)
                 context.draw(context.resolve(Image("Bass_clef")), in: bassClefRect)
-                drawStaffLines(context: context, size: size, bottomLineY: bottomY)
+                drawStaffLines(context: context, width: logicalWidth, bottomLineY: bottomY)
                 bassBottomY = bottomY
             }
 
@@ -63,34 +72,33 @@ struct StaffView: View {
                          bottomPosition: trebleBottomPosition, noteX: noteX, note: note)
             }
         }
-        .frame(height: showBassStaff
+        .frame(height: (showBassStaff
             ? topMargin + 10 * staffLineSpacing + 60
-            : topMargin + 4 * staffLineSpacing + 60)
+            : topMargin + 4 * staffLineSpacing + 60) * scale)
         .overlay(alignment: .bottom) {
             if let text = feedbackText {
                 Text(text)
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: 28 * scale, weight: .bold))
                     .foregroundStyle(text == "CORRECT" ? Color.green : Color.red)
-                    .padding(.bottom, 4)
+                    .padding(.bottom, 4 * scale)
             }
         }
     }
 
-    private func drawStaffLines(context: GraphicsContext, size: CGSize, bottomLineY: CGFloat) {
-        let lineContext = context
-        lineContext.stroke(
-            staffLinePath(size: size, bottomLineY: bottomLineY),
+    private func drawStaffLines(context: GraphicsContext, width: CGFloat, bottomLineY: CGFloat) {
+        context.stroke(
+            staffLinePath(width: width, bottomLineY: bottomLineY),
             with: .color(.primary),
             lineWidth: 1.2
         )
     }
 
-    private func staffLinePath(size: CGSize, bottomLineY: CGFloat) -> Path {
+    private func staffLinePath(width: CGFloat, bottomLineY: CGFloat) -> Path {
         var path = Path()
         for i in 0..<5 {
             let y = bottomLineY - CGFloat(i) * staffLineSpacing
             path.move(to: CGPoint(x: leftPadding, y: y))
-            path.addLine(to: CGPoint(x: size.width - leftPadding, y: y))
+            path.addLine(to: CGPoint(x: width - leftPadding, y: y))
         }
         return path
     }
