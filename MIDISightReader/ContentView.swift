@@ -30,7 +30,11 @@ struct ContentView: View {
                 keyboardFocused = true
             }
 
-            StaffView(note: midiManager.currentNote, feedbackText: midiManager.feedbackText)
+            StaffView(
+                note: midiManager.currentNote,
+                feedbackText: midiManager.feedbackText,
+                showBassStaff: selectedPool.notes.contains(where: { $0 < 60 })
+            )
 
             Text("Type a note letter  ·  hold \u{2191} for \u{266F}  ·  hold \u{2193} for \u{266D}")
                 .font(.footnote)
