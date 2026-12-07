@@ -48,19 +48,19 @@ struct ContentView: View {
                 heldAccidental = .natural
             }
         }
-        .onKeyPress(.upArrow) {
+        .onKeyPress(.upArrow) { _ in
             heldAccidental = .sharp
             return .handled
         }
-        .onKeyPress(.upArrow, phases: .up) {
+        .onKeyPress(.upArrow, phases: .up) { _ in
             heldAccidental = .natural
             return .handled
         }
-        .onKeyPress(.downArrow) {
+        .onKeyPress(.downArrow) { _ in
             heldAccidental = .flat
             return .handled
         }
-        .onKeyPress(.downArrow, phases: .up) {
+        .onKeyPress(.downArrow, phases: .up) { _ in
             heldAccidental = .natural
             return .handled
         }
