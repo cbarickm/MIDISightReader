@@ -15,33 +15,52 @@ struct StaffView: View {
     private let leftPadding: CGFloat = 20.0
     private let clefRegionWidth: CGFloat = 60.0
 
+    /// Diatonic position of each staff's lowest line, in `staffPosition(for:)` terms.
+    private let trebleBottomPosition = 2    // E4
+    private let bassBottomPosition = -10    // G2
+    /// Half-steps (staff steps) from the lowest line to the highest: four lines apart.
+    private let staffSpan = 8
+
+    /// Notes below middle C belong to the bass staff when one is shown.
+    private let bassCutoff: UInt32 = 60
+
     var body: some View {
         Canvas { context, size in
-            let bottomLineY = topMargin + 4 * staffLineSpacing
+            let trebleBottomY = topMargin + 4 * staffLineSpacing
             let noteX = leftPadding + clefRegionWidth + 28
 
-            let gLineY     = bottomLineY - staffLineSpacing
+            let gLineY     = trebleBottomY - staffLineSpacing
             let clefHeight = (gLineY - (topMargin - staffLineSpacing)) / 0.6511 * 1.242
             let clefWidth  = clefHeight * (95.116 / 153.12)
             let clefRect   = CGRect(x: leftPadding, y: gLineY - 0.6511 * clefHeight,
                                     width: clefWidth, height: clefHeight)
             context.draw(context.resolve(Image("Treble_clef")), in: clefRect)
 
-            drawStaffLines(context: context, size: size, bottomLineY: bottomLineY)
-            drawNote(context: context, bottomLineY: bottomLineY, noteX: noteX, note: note)
+            drawStaffLines(context: context, size: size, bottomLineY: trebleBottomY)
 
-            // Bass staff
+            var bassBottomY: CGFloat? = nil
             if showBassStaff {
                 let staffGap        = staffLineSpacing * 2
-                let bassBottomLineY = bottomLineY + staffGap + 4 * staffLineSpacing
-                let bassFLineY      = bassBottomLineY - 3 * staffLineSpacing
-                let bassClefHeight  = (bassBottomLineY - bassFLineY) / (1.0 - 0.3372) * 0.80
+                let bottomY         = trebleBottomY + staffGap + 4 * staffLineSpacing
+                let bassFLineY      = bottomY - 3 * staffLineSpacing
+                let bassClefHeight  = (bottomY - bassFLineY) / (1.0 - 0.3372) * 0.80
                 let bassClefWidth   = bassClefHeight * (41.161 / 47.605)
                 let bassClefTop     = bassFLineY - 0.3372 * bassClefHeight
                 let bassClefRect    = CGRect(x: leftPadding, y: bassClefTop,
                                             width: bassClefWidth, height: bassClefHeight)
                 context.draw(context.resolve(Image("Bass_clef")), in: bassClefRect)
-                drawStaffLines(context: context, size: size, bottomLineY: bassBottomLineY)
+                drawStaffLines(context: context, size: size, bottomLineY: bottomY)
+                bassBottomY = bottomY
+            }
+
+            // Draw the note last so it sits on top of both staves. Left-hand
+            // notes are placed on the bass staff; middle C and above use treble.
+            if let bassBottomY, note < bassCutoff {
+                drawNote(context: context, bottomLineY: bassBottomY,
+                         bottomPosition: bassBottomPosition, noteX: noteX, note: note)
+            } else {
+                drawNote(context: context, bottomLineY: trebleBottomY,
+                         bottomPosition: trebleBottomPosition, noteX: noteX, note: note)
             }
         }
         .frame(height: showBassStaff
@@ -76,12 +95,23 @@ struct StaffView: View {
         return path
     }
 
-    private func drawNote(context: GraphicsContext, bottomLineY: CGFloat, noteX: CGFloat, note: UInt32) {
-        let position = staffPosition(for: note)
-        let middleCY = bottomLineY + staffLineSpacing
-        let noteY = middleCY - CGFloat(position) * (staffLineSpacing / 2)
+    /// Vertical position of a diatonic step for a staff whose lowest line is
+    /// `bottomPosition` and sits at `bottomLineY`. Y grows downward, so steps
+    /// above the lowest line subtract half a line spacing each.
+    private func yPosition(for position: Int, bottomLineY: CGFloat, bottomPosition: Int) -> CGFloat {
+        bottomLineY - CGFloat(position - bottomPosition) * (staffLineSpacing / 2)
+    }
 
-        drawLedgerLines(context: context, position: position, noteX: noteX, middleCY: middleCY)
+    private func drawNote(context: GraphicsContext,
+                          bottomLineY: CGFloat,
+                          bottomPosition: Int,
+                          noteX: CGFloat,
+                          note: UInt32) {
+        let position = staffPosition(for: note)
+        let noteY = yPosition(for: position, bottomLineY: bottomLineY, bottomPosition: bottomPosition)
+
+        drawLedgerLines(context: context, position: position, bottomLineY: bottomLineY,
+                        bottomPosition: bottomPosition, noteX: noteX)
 
         let noteHeadWidth: CGFloat = 11
         let noteHeadHeight: CGFloat = 8
@@ -93,8 +123,9 @@ struct StaffView: View {
         )
         context.fill(Path(ellipseIn: noteHeadRect), with: .color(.primary))
 
-        // Stem up when below middle line (B4 = position 6), down when at or above
-        let stemUp = position < 6
+        // Stem up below the middle line, down at or above it.
+        let middlePosition = bottomPosition + 4
+        let stemUp = position < middlePosition
         if stemUp {
             let stemX = noteX + noteHeadWidth / 2 - 1
             let stemPath = Path { p in
@@ -112,34 +143,37 @@ struct StaffView: View {
         }
     }
 
-    private func drawLedgerLines(context: GraphicsContext, position: Int, noteX: CGFloat, middleCY: CGFloat) {
+    private func drawLedgerLines(context: GraphicsContext,
+                                 position: Int,
+                                 bottomLineY: CGFloat,
+                                 bottomPosition: Int,
+                                 noteX: CGFloat) {
         let ledgerHalfWidth: CGFloat = 10
+        let topPosition = bottomPosition + staffSpan
 
-        // Below staff: ledger lines at even positions from 0 downward
-        if position <= 0 {
-            let lowest = position % 2 == 0 ? position : position + 1
-            var p = 0
-            while p >= lowest {
-                let y = middleCY - CGFloat(p) * (staffLineSpacing / 2)
-                context.stroke(Path { path in
-                    path.move(to: CGPoint(x: noteX - ledgerHalfWidth, y: y))
-                    path.addLine(to: CGPoint(x: noteX + ledgerHalfWidth, y: y))
-                }, with: .color(.primary), lineWidth: 1.2)
-                p -= 2
+        func drawLedger(at step: Int) {
+            let y = yPosition(for: step, bottomLineY: bottomLineY, bottomPosition: bottomPosition)
+            context.stroke(Path { path in
+                path.move(to: CGPoint(x: noteX - ledgerHalfWidth, y: y))
+                path.addLine(to: CGPoint(x: noteX + ledgerHalfWidth, y: y))
+            }, with: .color(.primary), lineWidth: 1.2)
+        }
+
+        // Below the staff: the first ledger sits two steps under the lowest line.
+        if position <= bottomPosition - 2 {
+            var step = bottomPosition - 2
+            while step >= position {
+                drawLedger(at: step)
+                step -= 2
             }
         }
 
-        // Above staff: ledger lines at even positions from 12 upward
-        if position >= 12 {
-            let highest = position % 2 == 0 ? position : position - 1
-            var p = 12
-            while p <= highest {
-                let y = middleCY - CGFloat(p) * (staffLineSpacing / 2)
-                context.stroke(Path { path in
-                    path.move(to: CGPoint(x: noteX - ledgerHalfWidth, y: y))
-                    path.addLine(to: CGPoint(x: noteX + ledgerHalfWidth, y: y))
-                }, with: .color(.primary), lineWidth: 1.2)
-                p += 2
+        // Above the staff: the first ledger sits two steps over the highest line.
+        if position >= topPosition + 2 {
+            var step = topPosition + 2
+            while step <= position {
+                drawLedger(at: step)
+                step += 2
             }
         }
     }
@@ -147,9 +181,10 @@ struct StaffView: View {
 
 #Preview {
     VStack {
-        StaffView(note: 60, feedbackText: nil,         showBassStaff: false) // C4
-        StaffView(note: 64, feedbackText: "CORRECT",  showBassStaff: false) // E4
-        StaffView(note: 67, feedbackText: "INCORRECT", showBassStaff: false) // G4
+        StaffView(note: 60, feedbackText: nil,          showBassStaff: false) // C4
+        StaffView(note: 67, feedbackText: "INCORRECT",  showBassStaff: false) // G4
+        StaffView(note: 48, feedbackText: "CORRECT",    showBassStaff: true)  // C3, bass staff
+        StaffView(note: 43, feedbackText: nil,          showBassStaff: true)  // G2, lowest bass line
     }
     .padding()
 }
