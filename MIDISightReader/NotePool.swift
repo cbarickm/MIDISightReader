@@ -40,26 +40,44 @@ struct NotePool: Identifiable, Hashable {
     var id: String { title }
 
     static let allPools: [NotePool] = [
-        NotePool(title: "Middle C", notes: [60]),
+        // MARK: Lesson Book 1A
+        // Alfred 1A teaches three five-finger positions, in this order:
+        // Middle C (both thumbs on C4), then C (hands an octave apart), then G.
+        NotePool(title: "1A · Middle C Position",
+                 notes: [53, 55, 57, 59, 60, 62, 64, 65, 67]),
+                 // LH: thumb C4 down to F3; RH: thumb C4 up to G4
 
-        NotePool(title: "C-Position, RH", notes: [60, 62, 64, 65, 67]), // C4, D4, E4, F4, G4
-        NotePool(title: "C-Position, LH", notes: [48, 50, 52, 53, 55]), // C3, D3, E3, F3, G3
-        NotePool(title: "C-Position, Both Hands", notes: [60, 62, 64, 65, 67, 48, 50, 52, 53, 55]), // RH: C4–G4, LH: C3–G3
+        NotePool(title: "1A · C Position",
+                 notes: [48, 50, 52, 53, 55,  60, 62, 64, 65, 67]),
+                 // LH: C3–G3, RH: C4–G4
 
-        // Range expansion: complete the octave one hand at a time, then together.
-        NotePool(title: "C-Position, RH Octave", notes: [60, 62, 64, 65, 67, 69, 71, 72]), // C4–C5
-        NotePool(title: "C-Position, LH Octave", notes: [48, 50, 52, 53, 55, 57, 59, 60]), // C3–C4
-        NotePool(title: "C Major Scale, Both Hands",
-                 notes: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72]), // C3–C5
+        NotePool(title: "1A · G Position",
+                 notes: [43, 45, 47, 48, 50,  67, 69, 71, 72, 74]),
+                 // LH: G2–D3 (low in the bass staff), RH: G4–D5
 
-        // Position shift: reading without the middle-C anchor.
-        NotePool(title: "G Position, RH", notes: [67, 69, 71, 72, 74]), // G4, A4, B4, C5, D5
-        NotePool(title: "G Position, LH", notes: [55, 57, 59, 60, 62]), // G3, A3, B3, C4, D4
-        NotePool(title: "G Position, Both Hands", notes: [67, 69, 71, 72, 74, 55, 57, 59, 60, 62]),
+        // MARK: Lesson Book 1B
+        // 1B opens by moving the left hand up exactly one octave, which adds
+        // D above middle C as the new note, then introduces Middle D, then
+        // builds the C and G major scales from tetrachords.
+        NotePool(title: "1B · G Position, LH Octave Higher",
+                 notes: [55, 57, 59, 60, 62,  67, 69, 71, 72, 74]),
+                 // LH: G3–D4, RH unchanged
 
-        // First keys with accidentals.
-        NotePool(title: "G Major, RH Octave",
-                 notes: [67, 69, 71, 72, 74, 76, 78, 79]), // G4–G5, F♯
-        NotePool(title: "F Position, RH", notes: [65, 67, 69, 70, 72], spelling: .flats) // F4, G4, A4, B♭4, C5
+        NotePool(title: "1B · Middle D Position",
+                 notes: [55, 57, 59, 60, 62,  64, 65, 67, 69]),
+                 // Both thumbs on D4: LH down to G3, RH up to A4
+
+        NotePool(title: "1B · C Major Scale",
+                 notes: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72]),
+
+        NotePool(title: "1B · G Major Scale",
+                 notes: [55, 57, 59, 60, 62, 64, 66, 67]),
+                 // G3–G4 with F♯
+
+        // MARK: Practice extras beyond the 1A/1B positions
+        NotePool(title: "Extra · C-Position, RH Octave", notes: [60, 62, 64, 65, 67, 69, 71, 72]),
+        NotePool(title: "Extra · C-Position, LH Octave", notes: [48, 50, 52, 53, 55, 57, 59, 60]),
+        NotePool(title: "Extra · G Major, RH Octave", notes: [67, 69, 71, 72, 74, 76, 78, 79]),
+        NotePool(title: "Extra · F Position, RH (Level 2)", notes: [65, 67, 69, 70, 72], spelling: .flats)
     ]
 }
