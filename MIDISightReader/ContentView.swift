@@ -46,6 +46,22 @@ struct ContentView: View {
                 }
             }
 
+            HStack(spacing: 8) {
+                Text("STREAK")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text("\(midiManager.streakCount)")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(midiManager.streakCount >= StreakTracker.streakLength
+                                     ? Color.green : Color.primary)
+                    .contentTransition(.numericText())
+                if midiManager.completedStreaks > 0 {
+                    Text("×\(midiManager.completedStreaks)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             StaffView(
                 note: midiManager.currentNote,
                 feedbackText: midiManager.feedbackText,
@@ -53,6 +69,9 @@ struct ContentView: View {
                 scale: CGFloat(staffScalePercent) / 100,
                 spelling: selectedPool.spelling
             )
+            .overlay {
+                StreakCelebrationView(celebration: midiManager.celebration)
+            }
 
             Text("Type a note letter  ·  hold \u{2191} for \u{266F}  ·  hold \u{2193} for \u{266D}")
                 .font(.footnote)

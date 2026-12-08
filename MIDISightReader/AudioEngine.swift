@@ -45,4 +45,20 @@ final class AudioEngine: @unchecked Sendable {
     nonisolated func noteOff(note: UInt8) {
         sampler.stopNote(note, onChannel: 0)
     }
+
+    /// A short rising chime for a completed streak. Reuses the sampler, so it
+    /// stays silent until the piano soundfont is present in the bundle.
+    nonisolated func chime() {
+        Task {
+            let notes: [UInt8] = [84, 88, 91, 96]   // C6, E6, G6, C7
+            for note in notes {
+                sampler.startNote(note, withVelocity: 80, onChannel: 0)
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            try? await Task.sleep(for: .milliseconds(220))
+            for note in notes {
+                sampler.stopNote(note, onChannel: 0)
+            }
+        }
+    }
 }

@@ -12,6 +12,14 @@ final class MIDIManager {
     var isConnected: Bool = false
     var currentPool: Set<UInt32> = NotePool.allPools[0].notes
     var currentSpelling: SpellingPreference = NotePool.allPools[0].spelling
+
+    /// Consecutive-correct tracking.
+    private(set) var streak = StreakTracker()
+    /// Set when a run completes; the view plays it once and ignores repeats.
+    private(set) var celebration: StreakCelebration?
+
+    var streakCount: Int { streak.current }
+    var completedStreaks: Int { streak.completedRuns }
     var currentNote: UInt32 = NotePool.allPools[0].notes.randomElement() ?? 60
     var activeNotes: Set<UInt32> = []
 
@@ -127,6 +135,11 @@ final class MIDIManager {
         guard !isAwaitingAdvance else { return }
         isAwaitingAdvance = true
         feedbackText = "CORRECT"
+
+        if let kind = streak.recordCorrect() {
+            celebration = StreakCelebration(kind: kind)
+            audioEngine.chime()
+        }
         Task { @MainActor in
             // Let the note burst before the next one is dealt, so the effect
             // lands on the note that was actually answered.
@@ -142,6 +155,7 @@ final class MIDIManager {
     /// Clears itself so one wrong note doesn't leave the screen red forever.
     @MainActor
     private func registerWrongAnswer() {
+        streak.recordWrong()
         feedbackText = "INCORRECT"
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
