@@ -42,26 +42,36 @@ struct NotePool: Identifiable, Hashable {
     static let allPools: [NotePool] = [
         // MARK: Lesson Book 1A
         // Alfred 1A teaches three five-finger positions, in this order:
-        // Middle C (both thumbs on C4), then C (hands an octave apart), then G.
+        // Middle C (both thumbs on C4), then C, then G. Where the book
+        // introduces the right hand first and the left hand a lesson or two
+        // later, the pools keep that order.
         NotePool(title: "1A · Middle C Position",
                  notes: [53, 55, 57, 59, 60, 62, 64, 65, 67]),
                  // LH: thumb C4 down to F3; RH: thumb C4 up to G4
 
-        NotePool(title: "1A · C Position",
+        NotePool(title: "1A · C Position, RH",
+                 notes: [60, 62, 64, 65, 67]),        // C4–G4
+        NotePool(title: "1A · C Position, LH",
+                 notes: [48, 50, 52, 53, 55]),        // C3–G3
+        NotePool(title: "1A · C Position, Both Hands",
                  notes: [48, 50, 52, 53, 55,  60, 62, 64, 65, 67]),
-                 // LH: C3–G3, RH: C4–G4
 
-        NotePool(title: "1A · G Position",
+        NotePool(title: "1A · G Position, RH",
+                 notes: [67, 69, 71, 72, 74]),        // G4–D5
+        NotePool(title: "1A · G Position, LH",
+                 notes: [43, 45, 47, 48, 50]),        // G2–D3, low in the bass
+        NotePool(title: "1A · G Position, Both Hands",
                  notes: [43, 45, 47, 48, 50,  67, 69, 71, 72, 74]),
-                 // LH: G2–D3 (low in the bass staff), RH: G4–D5
 
         // MARK: Lesson Book 1B
         // 1B opens by moving the left hand up exactly one octave, which adds
         // D above middle C as the new note, then introduces Middle D, then
         // builds the C and G major scales from tetrachords.
-        NotePool(title: "1B · G Position, LH Octave Higher",
+        NotePool(title: "1B · G Position, LH (Octave Higher)",
+                 notes: [55, 57, 59, 60, 62]),        // G3–D4
+        NotePool(title: "1B · G Position, Both Hands",
                  notes: [55, 57, 59, 60, 62,  67, 69, 71, 72, 74]),
-                 // LH: G3–D4, RH unchanged
+                 // LH: G3–D4, RH unchanged from 1A
 
         NotePool(title: "1B · Middle D Position",
                  notes: [55, 57, 59, 60, 62,  64, 65, 67, 69]),
