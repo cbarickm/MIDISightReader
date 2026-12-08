@@ -5,7 +5,7 @@
 
 import AVFoundation
 
-final class AudioEngine: @unchecked Sendable {
+final class AudioEngine {
     private let engine = AVAudioEngine()
     private let sampler = AVAudioUnitSampler()
 
@@ -38,17 +38,17 @@ final class AudioEngine: @unchecked Sendable {
         )
     }
 
-    nonisolated func noteOn(note: UInt8, velocity: UInt8) {
+    func noteOn(note: UInt8, velocity: UInt8) {
         sampler.startNote(note, withVelocity: velocity, onChannel: 0)
     }
 
-    nonisolated func noteOff(note: UInt8) {
+    func noteOff(note: UInt8) {
         sampler.stopNote(note, onChannel: 0)
     }
 
     /// A short rising chime for a completed streak. Reuses the sampler, so it
     /// stays silent until the piano soundfont is present in the bundle.
-    nonisolated func chime() {
+    func chime() {
         Task {
             let notes: [UInt8] = [84, 88, 91, 96]   // C6, E6, G6, C7
             for note in notes {

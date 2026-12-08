@@ -166,8 +166,9 @@ final class MIDIManager {
     }
 
     nonisolated private func handleNoteOn(note: UInt32, velocity: UInt32) {
-        audioEngine.noteOn(note: UInt8(clamping: note), velocity: UInt8(clamping: velocity))
         Task { @MainActor in
+            self.audioEngine.noteOn(note: UInt8(clamping: note),
+                                    velocity: UInt8(clamping: velocity))
             guard self.activeNotes.insert(note).inserted else { return }
             guard !self.isAwaitingAdvance else { return }
             if note == self.currentNote {
@@ -179,8 +180,8 @@ final class MIDIManager {
     }
 
     nonisolated private func handleNoteOff(note: UInt32) {
-        audioEngine.noteOff(note: UInt8(note))
         Task { @MainActor in
+            self.audioEngine.noteOff(note: UInt8(clamping: note))
             self.activeNotes.remove(note)
         }
     }
