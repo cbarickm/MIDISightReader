@@ -7,6 +7,9 @@
 //
 
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 struct NoteFeedback: Equatable {
     /// Horizontal displacement of the note head, in logical points.

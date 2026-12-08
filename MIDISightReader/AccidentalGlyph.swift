@@ -7,6 +7,9 @@
 //
 
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 enum GlyphCommand: Equatable {
     case move(CGPoint)
