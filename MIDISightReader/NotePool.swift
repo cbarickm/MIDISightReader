@@ -84,6 +84,11 @@ struct NotePool: Identifiable, Hashable {
                  notes: [55, 57, 59, 60, 62, 64, 66, 67]),
                  // G3–G4 with F♯
 
+        // MARK: Full range
+        NotePool(title: "Treble Notes",
+                 notes: Set(Array(UInt32(60)...93))),
+                 // C4–A6: every key in the span, black keys spelled as sharps
+
         // MARK: Practice extras beyond the 1A/1B positions
         NotePool(title: "Extra · C-Position, RH Octave", notes: [60, 62, 64, 65, 67, 69, 71, 72]),
         NotePool(title: "Extra · C-Position, LH Octave", notes: [48, 50, 52, 53, 55, 57, 59, 60]),

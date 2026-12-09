@@ -23,6 +23,9 @@ struct StaffView: View {
 
     private let staffLineSpacing: CGFloat = 12.0
     private let topMargin: CGFloat = 60.0
+    /// Headroom above the staff so high ledger-line notes and their spark
+    /// burst are not clipped by the top of the canvas.
+    private let canvasTopPadding: CGFloat = 24.0
     private let leftPadding: CGFloat = 20.0
     private let clefRegionWidth: CGFloat = 60.0
 
@@ -40,6 +43,9 @@ struct StaffView: View {
                                 paused: feedbackStartedAt == nil)) { timeline in
             Canvas { context, size in
                 context.scaleBy(x: scale, y: scale)
+                // Everything below is laid out from the top of the staff area,
+                // so shift the whole picture down into the headroom.
+                context.translateBy(x: 0, y: canvasTopPadding)
                 // The canvas is `scale` times the logical layout, so divide before
                 // laying anything out or the staff lines would run off the view.
                 let logicalWidth = size.width / scale
@@ -86,8 +92,8 @@ struct StaffView: View {
             }
         }
         .frame(height: (showBassStaff
-            ? topMargin + 10 * staffLineSpacing + 60
-            : topMargin + 4 * staffLineSpacing + 60) * scale)
+            ? topMargin + canvasTopPadding + 10 * staffLineSpacing + 60
+            : topMargin + canvasTopPadding + 4 * staffLineSpacing + 60) * scale)
         .overlay(alignment: .bottom) {
             if let text = feedbackText {
                 Text(text)
