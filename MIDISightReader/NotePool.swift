@@ -86,8 +86,11 @@ struct NotePool: Identifiable, Hashable {
 
         // MARK: Full range
         NotePool(title: "Treble Notes",
-                 notes: [60, 62, 64, 65, 67, 69]),
-                 // C4–A4, the white keys of C major only
+                 notes: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81]),
+                 // C4–A5, the white keys of C major only
+        NotePool(title: "Upper Treble",
+                 notes: [71, 72, 74, 76, 77, 79, 81]),
+                 // B4–A5, the top of that range: B4 C5 D5 E5 F5 G5 A5
 
         // MARK: Practice extras beyond the 1A/1B positions
         NotePool(title: "Extra · C-Position, RH Octave", notes: [60, 62, 64, 65, 67, 69, 71, 72]),
