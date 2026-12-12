@@ -46,20 +46,32 @@ struct ContentView: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                Text("STREAK")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text("\(midiManager.streakCount)")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(midiManager.streakCount >= StreakTracker.streakLength
-                                     ? Color.green : Color.primary)
-                    .contentTransition(.numericText())
-                if midiManager.completedStreaks > 0 {
-                    Text("×\(midiManager.completedStreaks)")
-                        .font(.system(size: 12, weight: .semibold))
+            HStack(spacing: 18) {
+                HStack(spacing: 8) {
+                    Text("STREAK")
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
+                    Text("\(midiManager.streakCount)")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(midiManager.streakCount >= StreakTracker.streakLength
+                                         ? Color.green : Color.primary)
+                        .contentTransition(.numericText())
+                    if midiManager.completedStreaks > 0 {
+                        Text("×\(midiManager.completedStreaks)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
+
+                counter("Correct", value: midiManager.correctCount, colour: .green)
+                counter("Missed", value: midiManager.missedCount, colour: .red)
+
+                Button("Reset") {
+                    midiManager.resetCounters()
+                    keyboardFocused = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
 
             StaffView(
@@ -144,6 +156,18 @@ struct ContentView: View {
                     .foregroundStyle(midiManager.isConnected ? Color.green : Color.red)
             }
             .padding(12)
+        }
+    }
+    /// One "LABEL n" pair for the session counters.
+    private func counter(_ title: String, value: Int, colour: Color) -> some View {
+        HStack(spacing: 6) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text("\(value)")
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundStyle(colour)
+                .contentTransition(.numericText())
         }
     }
 }

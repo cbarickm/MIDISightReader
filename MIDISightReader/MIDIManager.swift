@@ -20,6 +20,8 @@ final class MIDIManager {
 
     var streakCount: Int { streak.current }
     var completedStreaks: Int { streak.completedRuns }
+    var correctCount: Int { streak.correctTotal }
+    var missedCount: Int { streak.missedTotal }
     var currentNote: UInt32 = NotePool.allPools[0].notes.randomElement() ?? 60
     var activeNotes: Set<UInt32> = []
 
@@ -163,6 +165,15 @@ final class MIDIManager {
                 self.feedbackText = nil
             }
         }
+    }
+
+    /// Clears the streak, the completed-run count, the correct/missed totals
+    /// and any feedback still on screen.
+    @MainActor
+    func resetCounters() {
+        streak.reset()
+        celebration = nil
+        feedbackText = nil
     }
 
     nonisolated private func handleNoteOn(note: UInt32, velocity: UInt32) {

@@ -17,6 +17,9 @@ struct StreakTracker: Equatable {
     private(set) var current = 0
     /// How many times a run has reached `streakLength`.
     private(set) var completedRuns = 0
+    /// Totals for the session, independent of the current run.
+    private(set) var correctTotal = 0
+    private(set) var missedTotal = 0
 
     /// Correct answers needed to complete a run.
     static let streakLength = 8
@@ -25,14 +28,23 @@ struct StreakTracker: Equatable {
     /// answer completes a run, or nil on ordinary answers.
     mutating func recordCorrect() -> StreakNoteKind? {
         current += 1
+        correctTotal += 1
         guard current % StreakTracker.streakLength == 0 else { return nil }
         completedRuns += 1
         return completedRuns == 1 ? .eighth : .quarter
     }
 
-    /// A wrong answer ends the run; completed runs stay on the record.
+    /// A wrong answer ends the run and counts against the session totals.
     mutating func recordWrong() {
         current = 0
+        missedTotal += 1
+    }
+
+    /// Clears the run, the completed-run count and both totals, as if the
+    /// session had just started — so the next run of eight celebrates with an
+    /// eighth note again.
+    mutating func reset() {
+        self = StreakTracker()
     }
 
     /// Correct answers still needed to complete the current run.
