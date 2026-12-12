@@ -28,7 +28,6 @@ struct ContentView: View {
                 .onChange(of: selectedPool) { _, newPool in
                     midiManager.currentPool = newPool.notes
                     midiManager.currentSpelling = newPool.spelling
-                    midiManager.currentNote = newPool.notes.randomElement() ?? midiManager.currentNote
                     midiManager.feedbackText = nil
                     keyboardFocused = true
                 }
@@ -75,7 +74,8 @@ struct ContentView: View {
             }
 
             StaffView(
-                note: midiManager.currentNote,
+                notes: midiManager.measure.notes,
+                currentIndex: midiManager.measure.index,
                 feedbackText: midiManager.feedbackText,
                 showBassStaff: selectedPool.notes.contains(where: { $0 < 60 }),
                 scale: CGFloat(staffScalePercent) / 100,

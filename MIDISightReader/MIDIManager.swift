@@ -10,7 +10,9 @@ import Observation
 final class MIDIManager {
     var feedbackText: String? = nil
     var isConnected: Bool = false
-    var currentPool: Set<UInt32> = NotePool.allPools[0].notes
+    var currentPool: Set<UInt32> = NotePool.allPools[0].notes {
+        didSet { dealNewMeasure() }
+    }
     var currentSpelling: SpellingPreference = NotePool.allPools[0].spelling
 
     /// Consecutive-correct tracking.
@@ -22,7 +24,10 @@ final class MIDIManager {
     var completedStreaks: Int { streak.completedRuns }
     var correctCount: Int { streak.correctTotal }
     var missedCount: Int { streak.missedTotal }
-    var currentNote: UInt32 = NotePool.allPools[0].notes.randomElement() ?? 60
+    /// The bar of notes being read, one note per correct answer.
+    private(set) var measure = Measure()
+    /// The note the player must name right now.
+    var currentNote: UInt32 { measure.currentNote ?? 60 }
     var activeNotes: Set<UInt32> = []
 
     nonisolated let audioEngine = AudioEngine()
@@ -32,6 +37,13 @@ final class MIDIManager {
 
     init() {
         setupMIDI()
+        dealNewMeasure()
+    }
+
+    /// Deals a fresh measure from the current pool.
+    private func dealNewMeasure() {
+        var generator = SystemRandomNumberGenerator()
+        measure = Measure.random(from: currentPool, using: &generator)
     }
 
     private func setupMIDI() {
@@ -93,10 +105,6 @@ final class MIDIManager {
         }
     }
 
-    private func pickRandomNote() -> UInt32 {
-        currentPool.randomElement() ?? currentNote
-    }
-
     // MARK: - Typing keyboard
 
     /// Judges a note typed on a standard keyboard against the note currently
@@ -149,7 +157,10 @@ final class MIDIManager {
             if self.feedbackText == "CORRECT" {
                 self.feedbackText = nil
             }
-            self.currentNote = self.pickRandomNote()
+            // Advance along the bar; a finished measure is replaced by a new one.
+            if self.measure.advance() {
+                self.dealNewMeasure()
+            }
             self.isAwaitingAdvance = false
         }
     }
@@ -164,6 +175,9 @@ final class MIDIManager {
             if self.feedbackText == "INCORRECT" {
                 self.feedbackText = nil
             }
+            // A wrong note sends the player back to the top of the bar. The
+            // shake plays on the note they answered before the bar rewinds.
+            self.measure.restart()
         }
     }
 
@@ -174,6 +188,7 @@ final class MIDIManager {
         streak.reset()
         celebration = nil
         feedbackText = nil
+        measure.restart()
     }
 
     nonisolated private func handleNoteOn(note: UInt32, velocity: UInt32) {

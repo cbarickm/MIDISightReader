@@ -6,7 +6,10 @@
 import SwiftUI
 
 struct StaffView: View {
-    let note: UInt32
+    /// The measure being read, drawn left to right.
+    let notes: [UInt32]
+    /// Which note of that measure the player must answer now.
+    let currentIndex: Int
     let feedbackText: String?
     let showBassStaff: Bool
 
@@ -51,7 +54,6 @@ struct StaffView: View {
                 let logicalWidth = size.width / scale
 
                 let trebleBottomY = topMargin + 4 * staffLineSpacing
-                let noteX = leftPadding + clefRegionWidth + 28
                 let feedback = currentFeedback(at: timeline.date)
 
                 let gLineY     = trebleBottomY - staffLineSpacing
@@ -78,16 +80,33 @@ struct StaffView: View {
                     bassBottomY = bottomY
                 }
 
-                // Draw the note last so it sits on top of both staves. Left-hand
+                // Lay the measure out across the staff: the first note starts a
+                // fixed inset after the clef, the last stops short of the edge.
+                let firstNoteX = leftPadding + clefRegionWidth + 28
+                let lastNoteX = logicalWidth - leftPadding - 24
+                let count = max(notes.count, 1)
+                let step = count > 1 ? (lastNoteX - firstNoteX) / CGFloat(count - 1) : 0
+
+                // Draw the notes last so they sit on top of both staves. Left-hand
                 // notes are placed on the bass staff; middle C and above use treble.
-                if let bassBottomY, note < bassCutoff {
-                    drawNote(context: context, bottomLineY: bassBottomY,
-                             bottomPosition: bassBottomPosition, noteX: noteX,
-                             note: note, feedback: feedback)
-                } else {
-                    drawNote(context: context, bottomLineY: trebleBottomY,
-                             bottomPosition: trebleBottomPosition, noteX: noteX,
-                             note: note, feedback: feedback)
+                for (index, note) in notes.enumerated() {
+                    let noteX = firstNoteX + CGFloat(index) * step
+                    // Notes already answered fade back; the note being asked and
+                    // the ones still to read stay fully visible to read ahead.
+                    let noteOpacity = index < currentIndex ? 0.25 : 1.0
+                    let noteFeedback = index == currentIndex ? feedback : NoteFeedback()
+
+                    if let bassBottomY, note < bassCutoff {
+                        drawNote(context: context, bottomLineY: bassBottomY,
+                                 bottomPosition: bassBottomPosition, noteX: noteX,
+                                 note: note, noteOpacity: noteOpacity,
+                                 feedback: noteFeedback)
+                    } else {
+                        drawNote(context: context, bottomLineY: trebleBottomY,
+                                 bottomPosition: trebleBottomPosition, noteX: noteX,
+                                 note: note, noteOpacity: noteOpacity,
+                                 feedback: noteFeedback)
+                    }
                 }
             }
         }
@@ -145,6 +164,7 @@ struct StaffView: View {
                           bottomPosition: Int,
                           noteX: CGFloat,
                           note: UInt32,
+                          noteOpacity: Double = 1,
                           feedback: NoteFeedback) {
         let position = staffPosition(for: note)
         let noteY = yPosition(for: position, bottomLineY: bottomLineY, bottomPosition: bottomPosition)
@@ -159,7 +179,7 @@ struct StaffView: View {
         let noteSpelling = NoteSpelling(note: note, preferring: spelling)
 
         context.drawLayer { layer in
-            layer.opacity = feedback.opacity
+            layer.opacity = feedback.opacity * noteOpacity
             // Scale about the note head so it grows and collapses in place.
             layer.translateBy(x: centre.x, y: centre.y)
             layer.scaleBy(x: feedback.scale, y: feedback.scale)
@@ -285,10 +305,14 @@ struct StaffView: View {
 
 #Preview {
     VStack {
-        StaffView(note: 60, feedbackText: nil,          showBassStaff: false) // C4
-        StaffView(note: 67, feedbackText: "INCORRECT",  showBassStaff: false) // G4
-        StaffView(note: 48, feedbackText: "CORRECT",    showBassStaff: true)  // C3, bass staff
-        StaffView(note: 43, feedbackText: nil,          showBassStaff: true)  // G2, lowest bass line
+        StaffView(notes: [60, 62, 64, 65, 67, 69, 71, 72], currentIndex: 0,
+                  feedbackText: nil, showBassStaff: false)      // a full treble measure
+        StaffView(notes: [48, 50, 52, 53, 55, 57, 59, 60], currentIndex: 3,
+                  feedbackText: "INCORRECT", showBassStaff: true) // bass measure, mid-bar
+        StaffView(notes: [67], currentIndex: 0,
+                  feedbackText: "CORRECT", showBassStaff: false)  // single-note pool
+        StaffView(notes: [43, 45, 47, 48, 50], currentIndex: 4,
+                  feedbackText: nil, showBassStaff: true)         // short measure
     }
     .padding()
 }
