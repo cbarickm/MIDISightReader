@@ -25,8 +25,14 @@ struct NoteFeedback: Equatable {
 }
 
 /// Duration of each effect, in seconds.
-let correctBurstDuration: TimeInterval = 0.275
+let correctBurstDuration: TimeInterval = 0.15
 let incorrectShakeDuration: TimeInterval = 0.225
+
+/// How long a correct answer is held before the next note is dealt. This is
+/// both the debounce that stops a double-press scoring twice and the length of
+/// the celebration — if they drift apart the burst is clipped mid-flight when
+/// the bar advances.
+let correctAnswerDebounce = Duration.seconds(correctBurstDuration)
 /// Oscillation rate of the buzz. Kept as a frequency rather than a cycle count
 /// so shortening the effect doesn't push it past what 60 fps can render.
 let shakeFrequency: Double = 20

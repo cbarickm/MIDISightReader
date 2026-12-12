@@ -153,7 +153,7 @@ final class MIDIManager {
         Task { @MainActor in
             // Let the note burst before the next one is dealt, so the effect
             // lands on the note that was actually answered.
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: correctAnswerDebounce)
             if self.feedbackText == "CORRECT" {
                 self.feedbackText = nil
             }
