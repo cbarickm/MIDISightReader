@@ -8,6 +8,9 @@
 //
 
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 struct Measure: Equatable {
     /// Notes in one measure. Kept equal to `StreakTracker.streakLength` so the
@@ -63,4 +66,49 @@ struct Measure: Equatable {
     mutating func restart() {
         cursor = 0
     }
+}
+
+// MARK: - Barlines
+
+/// Indices of the notes after which a barline falls. A bar only closes when the
+/// notes played so far add up to a full bar, so an incomplete final bar gets no
+/// closing line.
+func barlineAfterIndices(noteCount: Int, beatsPerBar: Double, noteBeats: Double) -> [Int] {
+    guard noteCount > 0, beatsPerBar > 0, noteBeats > 0 else { return [] }
+    var bars: [Int] = []
+    var beats = 0.0
+    for index in 0..<noteCount {
+        beats += noteBeats
+        // Float accumulation needs the epsilon: 0.5 added eight times is not
+        // exactly 4.0.
+        if beats >= beatsPerBar - 1e-9 {
+            bars.append(index)
+            beats = 0
+        }
+    }
+    return bars
+}
+
+/// Horizontal positions of those barlines, given where the notes are drawn.
+/// An interior barline sits midway between the last note of one bar and the
+/// first of the next; the closing line clears the final note and stops short
+/// of the staff's right edge.
+func barlineXPositions(noteCount: Int,
+                       firstNoteX: CGFloat,
+                       lastNoteX: CGFloat,
+                       rightLimit: CGFloat,
+                       beatsPerBar: Double,
+                       noteBeats: Double,
+                       endInset: CGFloat = 20) -> [CGFloat] {
+    guard noteCount > 0 else { return [] }
+    let step = noteCount > 1 ? (lastNoteX - firstNoteX) / CGFloat(noteCount - 1) : 0
+    return barlineAfterIndices(noteCount: noteCount,
+                               beatsPerBar: beatsPerBar,
+                               noteBeats: noteBeats)
+        .map { index in
+            if index + 1 < noteCount {
+                return firstNoteX + (CGFloat(index) + 0.5) * step
+            }
+            return min(lastNoteX + endInset, rightLimit)
+        }
 }

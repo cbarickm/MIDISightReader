@@ -15,6 +15,7 @@ struct ContentView: View {
     @FocusState private var keyboardFocused: Bool
     @State private var heldAccidental: NoteAccidental = .natural
     @AppStorage("staffScalePercent") private var staffScalePercent = 100
+    @AppStorage("hideUpcomingNotes") private var hideUpcomingNotes = false
 
     var body: some View {
         VStack(spacing: 24) {
@@ -65,6 +66,11 @@ struct ContentView: View {
                 counter("Correct", value: midiManager.correctCount, colour: .green)
                 counter("Missed", value: midiManager.missedCount, colour: .red)
 
+                Toggle("Focus", isOn: $hideUpcomingNotes)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .help("Show only the note you are answering")
+
                 Button("Reset") {
                     midiManager.resetCounters()
                     keyboardFocused = true
@@ -79,7 +85,8 @@ struct ContentView: View {
                 feedbackText: midiManager.feedbackText,
                 showBassStaff: selectedPool.notes.contains(where: { $0 < 60 }),
                 scale: CGFloat(staffScalePercent) / 100,
-                spelling: selectedPool.spelling
+                spelling: selectedPool.spelling,
+                hideOtherNotes: hideUpcomingNotes
             )
             .overlay {
                 StreakCelebrationView(celebration: midiManager.celebration)

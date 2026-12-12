@@ -21,6 +21,10 @@ struct StaffView: View {
     /// accidental sign is drawn and whether it is a sharp or a flat.
     var spelling: SpellingPreference = .sharps
 
+    /// When on, only the note being answered is drawn, so nothing on the staff
+    /// gives the answer away.
+    var hideOtherNotes: Bool = false
+
     /// When the current answer feedback began; nil when nothing is playing.
     @State private var feedbackStartedAt: Date?
 
@@ -37,6 +41,11 @@ struct StaffView: View {
     private let bassBottomPosition = -10    // G2
     /// Half-steps (staff steps) from the lowest line to the highest: four lines apart.
     private let staffSpan = 8
+
+    /// Barlines come from the note values: every note is drawn as a quarter
+    /// note, in 4/4, so a bar closes every four notes.
+    private let beatsPerBar: Double = 4
+    private let noteBeats: Double = 1
 
     /// Notes below middle C belong to the bass staff when one is shown.
     private let bassCutoff: UInt32 = 60
@@ -87,9 +96,22 @@ struct StaffView: View {
                 let count = max(notes.count, 1)
                 let step = count > 1 ? (lastNoteX - firstNoteX) / CGFloat(count - 1) : 0
 
+                // Barlines fall where the accumulated note values close a bar.
+                for x in barlineXPositions(noteCount: notes.count,
+                                           firstNoteX: firstNoteX,
+                                           lastNoteX: lastNoteX,
+                                           rightLimit: logicalWidth - leftPadding,
+                                           beatsPerBar: beatsPerBar,
+                                           noteBeats: noteBeats) {
+                    drawBarline(context: context, x: x,
+                                trebleBottomY: trebleBottomY, bassBottomY: bassBottomY)
+                }
+
                 // Draw the notes last so they sit on top of both staves. Left-hand
                 // notes are placed on the bass staff; middle C and above use treble.
                 for (index, note) in notes.enumerated() {
+                    // In focus mode the staff shows nothing but the note to play.
+                    if hideOtherNotes && index != currentIndex { continue }
                     let noteX = firstNoteX + CGFloat(index) * step
                     // Notes already answered fade back; the note being asked and
                     // the ones still to read stay fully visible to read ahead.
@@ -223,6 +245,19 @@ struct StaffView: View {
         if let burst = feedback.burst {
             drawBurst(context: context, centre: CGPoint(x: noteX, y: noteY), progress: burst)
         }
+    }
+
+    /// A barline joining the five lines of each visible staff.
+    private func drawBarline(context: GraphicsContext, x: CGFloat,
+                             trebleBottomY: CGFloat, bassBottomY: CGFloat?) {
+        var path = Path()
+        path.move(to: CGPoint(x: x, y: trebleBottomY - 4 * staffLineSpacing))
+        path.addLine(to: CGPoint(x: x, y: trebleBottomY))
+        if let bassBottomY {
+            path.move(to: CGPoint(x: x, y: bassBottomY - 4 * staffLineSpacing))
+            path.addLine(to: CGPoint(x: x, y: bassBottomY))
+        }
+        context.stroke(path, with: .color(.primary), lineWidth: 1.2)
     }
 
     /// Stamp an accidental sign from its vector strokes, so it stays crisp at
