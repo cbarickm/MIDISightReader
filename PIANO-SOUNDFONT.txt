@@ -1,0 +1,51 @@
+Piano SoundFont used by MIDISightReader
+======================================
+
+File:     piano.sf2  (113 MB)
+SHA-256:  8757076aecf80abdad1e8f8f6168370399b06f94481796986e6e75ceca09ad21
+
+What it is
+----------
+YDP Grand Piano — a Yamaha Disklavier Pro grand, multi-sampled (multiple
+velocity layers per note) and played by computer for perfectly repeatable
+takes. A large step up from a General MIDI piano patch.
+
+Preset layout
+-------------
+One preset: "Grand Piano", bank 0, program 0. The app tries the General MIDI
+melodic bank first and falls back to bank 0, so either layout works; a font
+with several presets will load preset 0.
+
+Licence
+-------
+Creative Commons Attribution 3.0 (CC BY 3.0) — free for commercial use with
+credit. Required credit:
+
+  Grand piano samples: Zenph Studios Yamaha Disklavier Pro Piano Multisamples
+  for OLPC (Dr. Mikhail Krishtal and team, Zenph Studios; donated to the OLPC
+  sample library via Dr. Richard Boulanger). SoundFont assembled by
+  roberto@zenvoid.org for the FreePats project.
+
+  https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html
+  https://creativecommons.org/licenses/by/3.0/
+
+Source: https://freepats.zenvoid.org/Piano/YDP-GrandPiano/YDP-GrandPiano-SF2-20160804.tar.bz2
+
+Installing
+----------
+The font is deliberately not in git (*.sf2 is ignored — binary assets don't
+belong in the repo). To use it:
+
+  1. Drop piano.sf2 anywhere into the MIDISightReader folder in Xcode and tick
+     the app target, with "Copy items if needed" on. It must land at the top
+     level of the bundle, not inside a folder reference.
+  2. The app picks piano.sf2 first; any other .sf2 works too, because it falls
+     back to the first SoundFont it finds.
+
+Alternatives
+------------
+- UprightPianoKW (CC0, no attribution, 27 MB) — warmer upright, smaller:
+  https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SF2-20220221.7z
+- Salamander Grand Piano (CC BY 3.0, 296 MB) — 16 velocity layers, the most
+  detailed free piano:
+  https://freepats.zenvoid.org/Piano/SalamanderGrandPiano/SalamanderGrandPiano-SF2-V3+20200602.tar.xz
