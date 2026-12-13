@@ -143,6 +143,12 @@ struct ContentView: View {
                 }
 
                 if showMIDIDebug {
+                    Text(midiManager.audioEngine.loadedFontName.map {
+                        "SF2 \($0) · \(midiManager.audioEngine.loadedBankDescription ?? "")"
+                    } ?? "SF2 none loaded — silent")
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .foregroundStyle(midiManager.audioEngine.loadedFontName == nil ? Color.red : Color.secondary)
+
                     ForEach(midiManager.activeNotes.sorted(), id: \.self) { note in
                         Text("MIDI \(note) · \(midiNoteName(note))")
                             .font(.system(size: 12, weight: .medium, design: .monospaced))

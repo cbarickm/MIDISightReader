@@ -34,6 +34,10 @@ final class AudioEngine {
         }
     }
 
+    /// Name and bank of the SoundFont actually loaded, for the debug overlay.
+    private(set) var loadedFontName: String?
+    private(set) var loadedBankDescription: String?
+
     /// Loads the piano preset out of the bundle's SoundFont.
     private func loadPiano() throws {
         guard let url = pianoSoundBankURL() else {
@@ -56,6 +60,8 @@ final class AudioEngine {
                                                     bankMSB: bank.msb,
                                                     bankLSB: bank.lsb)
                 print("Loaded \(url.lastPathComponent) — bank \(bank.msb)/\(bank.lsb), program 0")
+                loadedFontName = url.lastPathComponent
+                loadedBankDescription = "bank \(bank.msb)/\(bank.lsb)"
                 return
             } catch {
                 lastError = error
