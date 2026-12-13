@@ -94,6 +94,12 @@ struct NotePool: Identifiable, Hashable {
         NotePool(title: "Bass Notes",
                  notes: [48, 50, 52, 53, 55, 57, 59, 60]),
                  // C3–C4, the octave below middle C: C3 D3 E3 F3 G3 A3 B3 C4
+        NotePool(title: "Bass Notes (Upper)",
+                 notes: [55, 57, 59, 60]),
+                 // G3–C4, the top half of that octave: G3 A3 B3 C4
+        NotePool(title: "Bass Notes (Lower)",
+                 notes: [48, 50, 52, 53]),
+                 // C3–F3, the bottom half: C3 D3 E3 F3
 
         // MARK: Practice extras beyond the 1A/1B positions
         NotePool(title: "Extra · C-Position, RH Octave", notes: [60, 62, 64, 65, 67, 69, 71, 72]),
