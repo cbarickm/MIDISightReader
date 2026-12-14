@@ -91,6 +91,11 @@ struct NotePool: Identifiable, Hashable {
         NotePool(title: "Upper Treble",
                  notes: [71, 72, 74, 76, 77, 79, 81]),
                  // B4–A5, the top of that range: B4 C5 D5 E5 F5 G5 A5
+        // MARK: Below middle C
+        NotePool(title: "C2 to C3",
+                 notes: [36, 38, 40, 41, 43, 45, 47, 48]),
+                 // C2–C3, the octave below the bass staff's lower half:
+                 // C2 D2 E2 F2 G2 A2 B2 C3 — two ledger lines under the staff
         NotePool(title: "Bass Notes",
                  notes: [48, 50, 52, 53, 55, 57, 59, 60]),
                  // C3–C4, the octave below middle C: C3 D3 E3 F3 G3 A3 B3 C4

@@ -86,7 +86,8 @@ struct ContentView: View {
                 showBassStaff: selectedPool.notes.contains(where: { $0 < 60 }),
                 scale: CGFloat(staffScalePercent) / 100,
                 spelling: selectedPool.spelling,
-                hideOtherNotes: hideUpcomingNotes
+                hideOtherNotes: hideUpcomingNotes,
+                deepestPoolPosition: selectedPool.notes.map { staffPosition(for: $0) }.min()
             )
             .overlay {
                 StreakCelebrationView(celebration: midiManager.celebration)

@@ -25,6 +25,11 @@ struct StaffView: View {
     /// gives the answer away.
     var hideOtherNotes: Bool = false
 
+    /// Lowest diatonic position the current pool can ask for. The canvas is
+    /// sized from it rather than from the measure on screen, so deep ledger
+    /// lines never clip and the staff does not resize between measures.
+    var deepestPoolPosition: Int? = nil
+
     /// When the current answer feedback began; nil when nothing is playing.
     @State private var feedbackStartedAt: Date?
 
@@ -133,8 +138,8 @@ struct StaffView: View {
             }
         }
         .frame(height: (showBassStaff
-            ? topMargin + canvasTopPadding + 10 * staffLineSpacing + 60
-            : topMargin + canvasTopPadding + 4 * staffLineSpacing + 60) * scale)
+            ? topMargin + canvasTopPadding + 10 * staffLineSpacing + bottomClearance
+            : topMargin + canvasTopPadding + 4 * staffLineSpacing + bottomClearance) * scale)
         .overlay(alignment: .bottom) {
             if let text = feedbackText {
                 Text(text)
@@ -179,6 +184,17 @@ struct StaffView: View {
     /// above the lowest line subtract half a line spacing each.
     private func yPosition(for position: Int, bottomLineY: CGFloat, bottomPosition: Int) -> CGFloat {
         bottomLineY - CGFloat(position - bottomPosition) * (staffLineSpacing / 2)
+    }
+
+    /// Room below the staves: the deepest ledger-line note the pool can ask
+    /// for, plus its spark burst and the note head's half-height. Never less
+    /// than the 60 pt the staff reserved before, so existing pools keep their
+    /// exact layout.
+    private var bottomClearance: CGFloat {
+        let lowest = deepestPoolPosition ?? notes.map { staffPosition(for: $0) }.min() ?? 0
+        let bottomPosition = showBassStaff ? bassBottomPosition : trebleBottomPosition
+        let drop = CGFloat(max(0, bottomPosition - lowest)) * (staffLineSpacing / 2)
+        return max(60, drop + 44)
     }
 
     private func drawNote(context: GraphicsContext,
