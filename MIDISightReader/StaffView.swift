@@ -166,7 +166,7 @@ struct StaffView: View {
             : topMargin + canvasTopPadding + 4 * staffLineSpacing + bottomClearance) * scale)
         .gesture(SpatialTapGesture().onEnded { value in
             guard placementMode, let onPlace else { return }
-            onPlace(staffPosition(forClickAt: value.location))
+            onPlace(clickedPosition(at: value.location))
         })
         .overlay(alignment: .bottom) {
             if let text = feedbackText {
@@ -226,8 +226,10 @@ struct StaffView: View {
     }
 
     /// Diatonic position of a click, converting from view points — which carry
-    /// the display scale — back into the canvas's logical coordinates.
-    private func staffPosition(forClickAt location: CGPoint) -> Int {
+    /// the display scale — back into the canvas's logical coordinates. Named
+    /// apart from `staffPosition(for:)`: a member sharing that base name shadows
+    /// the global function everywhere else in this type.
+    private func clickedPosition(at location: CGPoint) -> Int {
         staffPositionForClick(atY: Double(location.y / scale - canvasTopPadding),
                               trebleBottomY: Double(topMargin + 4 * staffLineSpacing),
                               spacing: Double(staffLineSpacing),
