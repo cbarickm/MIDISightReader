@@ -16,6 +16,15 @@ struct ContentView: View {
     @State private var heldAccidental: NoteAccidental = .natural
     @AppStorage("staffScalePercent") private var staffScalePercent = 100
     @AppStorage("hideUpcomingNotes") private var hideUpcomingNotes = false
+    @AppStorage("drillMode") private var drillModeRaw = DrillMode.nameTheNote.rawValue
+
+    /// The drill direction, persisted between launches.
+    private var drillMode: Binding<DrillMode> {
+        Binding(
+            get: { DrillMode(rawValue: drillModeRaw) ?? .nameTheNote },
+            set: { drillModeRaw = $0.rawValue }
+        )
+    }
 
     var body: some View {
         VStack(spacing: 24) {
@@ -42,6 +51,19 @@ struct ContentView: View {
                 .labelsHidden()
                 .fixedSize()
                 .onChange(of: staffScalePercent) { _, _ in
+                    keyboardFocused = true
+                }
+
+                Picker("Mode", selection: drillMode) {
+                    ForEach(DrillMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: drillModeRaw) { _, raw in
+                    midiManager.mode = DrillMode(rawValue: raw) ?? .nameTheNote
                     keyboardFocused = true
                 }
             }
@@ -87,15 +109,32 @@ struct ContentView: View {
                 scale: CGFloat(staffScalePercent) / 100,
                 spelling: selectedPool.spelling,
                 hideOtherNotes: hideUpcomingNotes,
-                deepestPoolPosition: selectedPool.notes.map { staffPosition(for: $0) }.min()
+                deepestPoolPosition: selectedPool.notes.map { staffPosition(for: $0) }.min(),
+                placementMode: midiManager.mode == .placeTheNote,
+                placedPosition: midiManager.placedPosition,
+                placedCorrect: midiManager.placedCorrect,
+                onPlace: { position in
+                    midiManager.handleStaffClick(position: position, accidental: heldAccidental)
+                }
             )
             .overlay {
                 StreakCelebrationView(celebration: midiManager.celebration)
             }
 
-            Text("Type a note letter  ·  hold \u{2191} for \u{266F}  ·  hold \u{2193} for \u{266D}")
+            Text(midiManager.mode.instruction)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+
+            if midiManager.mode == .placeTheNote {
+                PianoKeyboardView(highlightedNote: midiManager.currentNote,
+                                  pressedNotes: midiManager.activeNotes)
+                    .padding(.horizontal, 4)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: midiManager.mode)
+        .onAppear {
+            midiManager.mode = DrillMode(rawValue: drillModeRaw) ?? .nameTheNote
         }
         .padding()
         .contentShape(Rectangle())

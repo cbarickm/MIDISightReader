@@ -101,4 +101,19 @@ final class AudioEngine {
             }
         }
     }
+
+    /// The wrong-answer cue: a low open fifth crushed into a semitone cluster,
+    /// so it reads as a buzz rather than as music.
+    func errorCue() {
+        Task {
+            let notes: [UInt8] = [40, 41, 45]   // E2, F2, A2 — dissonant cluster
+            for note in notes {
+                sampler.startNote(note, withVelocity: 96, onChannel: 0)
+            }
+            try? await Task.sleep(for: .milliseconds(260))
+            for note in notes {
+                sampler.stopNote(note, onChannel: 0)
+            }
+        }
+    }
 }

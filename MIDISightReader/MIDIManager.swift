@@ -15,6 +15,17 @@ final class MIDIManager {
     }
     var currentSpelling: SpellingPreference = NotePool.allPools[0].spelling
 
+    /// Which direction the drill runs. Switching discards the current bar so
+    /// the player never carries a half-answered measure across modes.
+    var mode: DrillMode = .nameTheNote {
+        didSet { if mode != oldValue { beginNewTask() } }
+    }
+
+    /// Where the last staff click landed (diatonic position) and whether it was
+    /// right — the staff draws its mark from these in place-the-note mode.
+    private(set) var placedPosition: Int?
+    private(set) var placedCorrect: Bool = true
+
     /// Consecutive-correct tracking.
     private(set) var streak = StreakTracker()
     /// Set when a run completes; the view plays it once and ignores repeats.
@@ -44,6 +55,16 @@ final class MIDIManager {
     private func dealNewMeasure() {
         var generator = SystemRandomNumberGenerator()
         measure = Measure.random(from: currentPool, using: &generator)
+        // A new bar invalidates any mark left by the previous one.
+        placedPosition = nil
+    }
+
+    /// Clears the task on screen when the drill changes direction. Totals and
+    /// the streak survive: they are session statistics, not this bar's state.
+    private func beginNewTask() {
+        feedbackText = nil
+        placedPosition = nil
+        dealNewMeasure()
     }
 
     private func setupMIDI() {
@@ -111,6 +132,8 @@ final class MIDIManager {
     /// on the staff, and sounds the typed note so a wrong answer is audible.
     nonisolated func handleTypedNote(letter: NoteLetter, accidental: NoteAccidental) {
         Task { @MainActor in
+            // Typing only answers the read direction of the drill.
+            guard self.mode == .nameTheNote else { return }
             // Play in the staff note's octave so the comparison is like for like,
             // clamped to the valid MIDI range for high notes.
             let octaveBase = (self.currentNote / 12) * 12
@@ -130,6 +153,35 @@ final class MIDIManager {
         if target.matches(letter: letter, accidental: accidental) {
             registerCorrectAnswer()
         } else {
+            registerWrongAnswer()
+        }
+    }
+
+    // MARK: - Placing the note
+
+    /// Judges a click on the staff against the lit key, and sounds what the
+    /// player placed so a wrong guess is audible the moment it lands.
+    @MainActor
+    func handleStaffClick(position: Int, accidental: NoteAccidental) {
+        guard mode == .placeTheNote, !isAwaitingAdvance else { return }
+
+        let placed = placedNote(atStaffPosition: position, accidental: accidental)
+        placedPosition = position
+        placedCorrect = placed == currentNote
+
+        let pitch = UInt8(clamping: placed)
+        audioEngine.noteOn(note: pitch, velocity: 100)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            self.audioEngine.noteOff(note: pitch)
+        }
+
+        if placedCorrect {
+            registerCorrectAnswer()
+        } else {
+            // A low, sour half-step under the wrong note: distinct from the
+            // pleasant chime and impossible to confuse with a right answer.
+            audioEngine.errorCue()
             registerWrongAnswer()
         }
     }
@@ -197,6 +249,9 @@ final class MIDIManager {
                                     velocity: UInt8(clamping: velocity))
             guard self.activeNotes.insert(note).inserted else { return }
             guard !self.isAwaitingAdvance else { return }
+            // In place-the-note mode the answer comes from the staff click; a
+            // MIDI keypress only sounds and lights the board.
+            guard self.mode == .nameTheNote else { return }
             if note == self.currentNote {
                 self.registerCorrectAnswer()
             } else {

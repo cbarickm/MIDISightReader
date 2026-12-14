@@ -30,6 +30,15 @@ struct StaffView: View {
     /// lines never clip and the staff does not resize between measures.
     var deepestPoolPosition: Int? = nil
 
+    /// Place-the-note mode: the target is hidden and the player clicks a
+    /// position on the staff instead, so nothing drawn here gives the answer.
+    var placementMode: Bool = false
+    /// Where the last click landed, and whether it was right — drives the mark.
+    var placedPosition: Int? = nil
+    var placedCorrect: Bool = true
+    /// Called with the diatonic position of a click, in placement mode only.
+    var onPlace: ((Int) -> Void)? = nil
+
     /// When the current answer feedback began; nil when nothing is playing.
     @State private var feedbackStartedAt: Date?
 
@@ -117,6 +126,8 @@ struct StaffView: View {
                 for (index, note) in notes.enumerated() {
                     // In focus mode the staff shows nothing but the note to play.
                     if hideOtherNotes && index != currentIndex { continue }
+                    // Placing a note means the note itself must not be visible.
+                    if placementMode && index == currentIndex { continue }
                     let noteX = firstNoteX + CGFloat(index) * step
                     // Notes already answered fade back; the note being asked and
                     // the ones still to read stay fully visible to read ahead.
@@ -135,11 +146,28 @@ struct StaffView: View {
                                  feedback: noteFeedback)
                     }
                 }
+
+                // The player's click, drawn in the slot the note belongs in so
+                // the mark lands where they pointed, not where the answer is.
+                if placementMode, let placedPosition {
+                    let markX = firstNoteX + CGFloat(currentIndex) * step
+                    drawPlacementMark(context: context,
+                                      position: placedPosition,
+                                      noteX: markX,
+                                      trebleBottomY: trebleBottomY,
+                                      bassBottomY: bassBottomY,
+                                      feedback: feedback,
+                                      correct: placedCorrect)
+                }
             }
         }
         .frame(height: (showBassStaff
             ? topMargin + canvasTopPadding + 10 * staffLineSpacing + bottomClearance
             : topMargin + canvasTopPadding + 4 * staffLineSpacing + bottomClearance) * scale)
+        .gesture(SpatialTapGesture().onEnded { value in
+            guard placementMode, let onPlace else { return }
+            onPlace(staffPosition(forClickAt: value.location))
+        })
         .overlay(alignment: .bottom) {
             if let text = feedbackText {
                 Text(text)
@@ -195,6 +223,59 @@ struct StaffView: View {
         let bottomPosition = showBassStaff ? bassBottomPosition : trebleBottomPosition
         let drop = CGFloat(max(0, bottomPosition - lowest)) * (staffLineSpacing / 2)
         return max(60, drop + 44)
+    }
+
+    /// Diatonic position of a click, converting from view points — which carry
+    /// the display scale — back into the canvas's logical coordinates.
+    private func staffPosition(forClickAt location: CGPoint) -> Int {
+        staffPositionForClick(atY: Double(location.y / scale - canvasTopPadding),
+                              trebleBottomY: Double(topMargin + 4 * staffLineSpacing),
+                              spacing: Double(staffLineSpacing),
+                              trebleBottomPosition: trebleBottomPosition)
+    }
+
+    /// The note the player placed, in green or red, with the same burst and
+    /// shake the name-the-note drill uses for its feedback.
+    private func drawPlacementMark(context: GraphicsContext,
+                                   position: Int,
+                                   noteX: CGFloat,
+                                   trebleBottomY: CGFloat,
+                                   bassBottomY: CGFloat?,
+                                   feedback: NoteFeedback,
+                                   correct: Bool) {
+        let note = naturalNote(atStaffPosition: position)
+        let onBass = bassBottomY != nil && note < bassCutoff
+        let bottomY = onBass ? (bassBottomY ?? trebleBottomY) : trebleBottomY
+        let bottomPosition = onBass ? bassBottomPosition : trebleBottomPosition
+        let y = yPosition(for: position, bottomLineY: bottomY, bottomPosition: bottomPosition)
+
+        // Ledger lines are staff furniture: they stay put while the mark moves.
+        drawLedgerLines(context: context, position: position, bottomLineY: bottomY,
+                        bottomPosition: bottomPosition, noteX: noteX)
+
+        let colour = correct ? Color.green : Color.red
+        let centre = CGPoint(x: noteX + feedback.offsetX, y: y)
+
+        context.drawLayer { layer in
+            layer.opacity = feedback.opacity
+            layer.translateBy(x: centre.x, y: centre.y)
+            layer.scaleBy(x: feedback.scale, y: feedback.scale)
+            layer.translateBy(x: -centre.x, y: -centre.y)
+
+            let head = CGRect(x: centre.x - 5.5, y: centre.y - 4, width: 11, height: 8)
+            layer.fill(Path(ellipseIn: head), with: .color(colour))
+
+            var stem = Path()
+            stem.move(to: CGPoint(x: centre.x + 4.5, y: centre.y))
+            stem.addLine(to: CGPoint(x: centre.x + 4.5, y: centre.y - staffLineSpacing * 3.5))
+            layer.stroke(stem, with: .color(colour), lineWidth: 1.4)
+        }
+
+        // A right answer sparks; a wrong one only shakes, so the two never look
+        // alike even with the sound off.
+        if correct, let burst = feedback.burst {
+            drawBurst(context: context, centre: CGPoint(x: noteX, y: y), progress: burst)
+        }
     }
 
     private func drawNote(context: GraphicsContext,
