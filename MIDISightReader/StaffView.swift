@@ -126,8 +126,10 @@ struct StaffView: View {
                 for (index, note) in notes.enumerated() {
                     // In focus mode the staff shows nothing but the note to play.
                     if hideOtherNotes && index != currentIndex { continue }
-                    // Placing a note means the note itself must not be visible.
-                    if placementMode && index == currentIndex { continue }
+                    // Placing a note means the note itself must not be visible —
+                    // and neither may notes already answered, or they read as
+                    // answers still sitting on the staff.
+                    if placementMode { continue }
                     let noteX = firstNoteX + CGFloat(index) * step
                     // Notes already answered fade back; the note being asked and
                     // the ones still to read stay fully visible to read ahead.

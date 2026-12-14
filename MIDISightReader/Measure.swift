@@ -19,6 +19,11 @@ struct Measure: Equatable {
 
     private var stored: [UInt32] = []
     private var cursor = 0
+    /// Where the player last clicked on the staff, and whether it was right.
+    /// It lives with the bar so it cannot outlive the note it belongs to:
+    /// advancing, restarting and dealing a new measure all clear it.
+    private var mark: Int?
+    private var markIsCorrect = true
 
     init() {}
 
@@ -53,9 +58,20 @@ struct Measure: Equatable {
     /// Notes still to come, including the current one.
     var remaining: Int { max(0, stored.count - cursor) }
 
+    /// Position the player last placed, nil once the bar has moved on.
+    var placedPosition: Int? { mark }
+    var placedCorrect: Bool { markIsCorrect }
+
+    /// Records a click for the note being answered.
+    mutating func place(at position: Int, correct: Bool) {
+        mark = position
+        markIsCorrect = correct
+    }
+
     /// Moves to the next note. Returns true when the measure is finished, in
     /// which case the caller deals a fresh one.
     mutating func advance() -> Bool {
+        mark = nil
         guard !stored.isEmpty else { return false }
         guard cursor + 1 < stored.count else { return true }
         cursor += 1
@@ -64,6 +80,7 @@ struct Measure: Equatable {
 
     /// Back to the first note of the same measure.
     mutating func restart() {
+        mark = nil
         cursor = 0
     }
 }

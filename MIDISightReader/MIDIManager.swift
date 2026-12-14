@@ -22,9 +22,10 @@ final class MIDIManager {
     }
 
     /// Where the last staff click landed (diatonic position) and whether it was
-    /// right — the staff draws its mark from these in place-the-note mode.
-    private(set) var placedPosition: Int?
-    private(set) var placedCorrect: Bool = true
+    /// right — the staff draws its mark from these in place-the-note mode. The
+    /// mark lives on the measure, so advancing or restarting the bar clears it.
+    var placedPosition: Int? { measure.placedPosition }
+    var placedCorrect: Bool { measure.placedCorrect }
 
     /// Consecutive-correct tracking.
     private(set) var streak = StreakTracker()
@@ -55,15 +56,12 @@ final class MIDIManager {
     private func dealNewMeasure() {
         var generator = SystemRandomNumberGenerator()
         measure = Measure.random(from: currentPool, using: &generator)
-        // A new bar invalidates any mark left by the previous one.
-        placedPosition = nil
     }
 
     /// Clears the task on screen when the drill changes direction. Totals and
     /// the streak survive: they are session statistics, not this bar's state.
     private func beginNewTask() {
         feedbackText = nil
-        placedPosition = nil
         dealNewMeasure()
     }
 
@@ -166,8 +164,8 @@ final class MIDIManager {
         guard mode == .placeTheNote, !isAwaitingAdvance else { return }
 
         let placed = placedNote(atStaffPosition: position, accidental: accidental)
-        placedPosition = position
-        placedCorrect = placed == currentNote
+        let isCorrect = placed == currentNote
+        measure.place(at: position, correct: isCorrect)
 
         let pitch = UInt8(clamping: placed)
         audioEngine.noteOn(note: pitch, velocity: 100)
@@ -176,7 +174,7 @@ final class MIDIManager {
             self.audioEngine.noteOff(note: pitch)
         }
 
-        if placedCorrect {
+        if isCorrect {
             registerCorrectAnswer()
         } else {
             // A low, sour half-step under the wrong note: distinct from the
