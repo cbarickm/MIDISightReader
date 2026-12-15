@@ -4,6 +4,7 @@
 //
 
 import CoreMIDI
+import Foundation
 import Observation
 
 @Observable
@@ -39,8 +40,22 @@ final class MIDIManager {
     /// The bar of notes being read, one note per correct answer.
     private(set) var measure = Measure()
     /// The note the player must name right now.
-    var currentNote: UInt32 { measure.currentNote ?? 60 }
+    var currentNote: UInt32 {
+        mode == .evaluation ? evaluationNote : (measure.currentNote ?? 60)
+    }
     var activeNotes: Set<UInt32> = []
+
+    // MARK: Evaluation run
+
+    /// Per-note scoring for the current evaluation, emptied on mode change.
+    private(set) var evaluationStats = EvaluationStats()
+    /// The note the run is asking for; replaced after every right answer.
+    private(set) var evaluationNote: UInt32 = 60
+    /// When the prompt appeared, so the right answer can be timed.
+    private var promptStartedAt = Date()
+
+    var evaluationProgress: Int { evaluationStats.completed }
+    var evaluationFinished: Bool { mode == .evaluation && evaluationStats.finished }
 
     nonisolated let audioEngine = AudioEngine()
 
@@ -63,6 +78,24 @@ final class MIDIManager {
     private func beginNewTask() {
         feedbackText = nil
         dealNewMeasure()
+        if mode == .evaluation {
+            startEvaluation()
+        } else {
+            // Leaving evaluation drops its results rather than leaving a stale
+            // table waiting behind the staff.
+            evaluationStats = EvaluationStats()
+        }
+    }
+
+    /// Starts a fresh 500-note run over the white keys of C1–C6.
+    private func startEvaluation() {
+        evaluationStats = EvaluationStats()
+        promptNextEvaluationNote()
+    }
+
+    private func promptNextEvaluationNote() {
+        evaluationNote = evaluationNotes.randomElement() ?? 60
+        promptStartedAt = Date()
     }
 
     private func setupMIDI() {
@@ -129,9 +162,12 @@ final class MIDIManager {
     /// Judges a note typed on a standard keyboard against the note currently
     /// on the staff, and sounds the typed note so a wrong answer is audible.
     nonisolated func handleTypedNote(letter: NoteLetter, accidental: NoteAccidental) {
+        // Timed at the keypress, not after the audition, so the evaluation's
+        // per-note times are the player's, not the audio engine's.
+        let answeredAt = Date()
         Task { @MainActor in
-            // Typing only answers the read direction of the drill.
-            guard self.mode == .nameTheNote else { return }
+            // Typing answers the naming drill and the evaluation, never placement.
+            guard self.mode != .placeTheNote else { return }
             // Play in the staff note's octave so the comparison is like for like,
             // clamped to the valid MIDI range for high notes.
             let octaveBase = (self.currentNote / 12) * 12
@@ -140,18 +176,27 @@ final class MIDIManager {
             try? await Task.sleep(for: .milliseconds(220))
             self.audioEngine.noteOff(note: UInt8(clamping: played))
 
-            self.judge(typed: letter, accidental: accidental)
+            self.judge(typed: letter, accidental: accidental, answeredAt: answeredAt)
         }
     }
 
     @MainActor
-    private func judge(typed letter: NoteLetter, accidental: NoteAccidental) {
+    private func judge(typed letter: NoteLetter, accidental: NoteAccidental, answeredAt: Date) {
         guard !isAwaitingAdvance else { return }
         let target = NoteSpelling(note: currentNote, preferring: currentSpelling)
-        if target.matches(letter: letter, accidental: accidental) {
-            registerCorrectAnswer()
-        } else {
-            registerWrongAnswer()
+        let isCorrect = target.matches(letter: letter, accidental: accidental)
+
+        switch mode {
+        case .evaluation:
+            if isCorrect {
+                registerEvaluationCorrect(answeredAt: answeredAt)
+            } else {
+                registerEvaluationMiss()
+            }
+        case .nameTheNote:
+            if isCorrect { registerCorrectAnswer() } else { registerWrongAnswer() }
+        case .placeTheNote:
+            break   // the answer comes from the staff click
         }
     }
 
@@ -181,6 +226,48 @@ final class MIDIManager {
             // pleasant chime and impossible to confuse with a right answer.
             audioEngine.errorCue()
             registerWrongAnswer()
+        }
+    }
+
+    // MARK: - Evaluation scoring
+
+    /// A right answer in evaluation: timed against the prompt, scored on its
+    /// note, then straight on to the next prompt.
+    @MainActor
+    private func registerEvaluationCorrect(answeredAt: Date) {
+        guard mode == .evaluation, !isAwaitingAdvance, !evaluationStats.finished else { return }
+        isAwaitingAdvance = true
+
+        evaluationStats.recordCorrect(note: evaluationNote,
+                                      seconds: answeredAt.timeIntervalSince(promptStartedAt))
+        feedbackText = "CORRECT"
+
+        Task { @MainActor in
+            try? await Task.sleep(for: correctAnswerDebounce)
+            if self.feedbackText == "CORRECT" { self.feedbackText = nil }
+            if !self.evaluationStats.finished {
+                self.promptNextEvaluationNote()
+            }
+            self.isAwaitingAdvance = false
+        }
+    }
+
+    /// A wrong answer in evaluation: scored against the note, but the prompt
+    /// stays and nothing rewinds — the player carries on from where they are.
+    /// The prompt clock keeps running, so a miss costs time as well as accuracy.
+    @MainActor
+    private func registerEvaluationMiss() {
+        guard mode == .evaluation, !isAwaitingAdvance, !evaluationStats.finished else { return }
+        isAwaitingAdvance = true
+
+        evaluationStats.recordMiss(note: evaluationNote)
+        feedbackText = "INCORRECT"
+        audioEngine.errorCue()
+
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            if self.feedbackText == "INCORRECT" { self.feedbackText = nil }
+            self.isAwaitingAdvance = false
         }
     }
 
@@ -232,28 +319,42 @@ final class MIDIManager {
     }
 
     /// Clears the streak, the completed-run count, the correct/missed totals
-    /// and any feedback still on screen.
+    /// and any feedback still on screen. In evaluation it also starts a new run.
     @MainActor
     func resetCounters() {
         streak.reset()
         celebration = nil
         feedbackText = nil
         measure.restart()
+        if mode == .evaluation {
+            startEvaluation()
+        }
     }
 
     nonisolated private func handleNoteOn(note: UInt32, velocity: UInt32) {
+        let answeredAt = Date()
         Task { @MainActor in
             self.audioEngine.noteOn(note: UInt8(clamping: note),
                                     velocity: UInt8(clamping: velocity))
             guard self.activeNotes.insert(note).inserted else { return }
             guard !self.isAwaitingAdvance else { return }
-            // In place-the-note mode the answer comes from the staff click; a
-            // MIDI keypress only sounds and lights the board.
-            guard self.mode == .nameTheNote else { return }
-            if note == self.currentNote {
-                self.registerCorrectAnswer()
-            } else {
-                self.registerWrongAnswer()
+            switch self.mode {
+            case .placeTheNote:
+                // In place-the-note mode the answer comes from the staff click;
+                // a MIDI keypress only sounds and lights the board.
+                return
+            case .evaluation:
+                if note == self.currentNote {
+                    self.registerEvaluationCorrect(answeredAt: answeredAt)
+                } else {
+                    self.registerEvaluationMiss()
+                }
+            case .nameTheNote:
+                if note == self.currentNote {
+                    self.registerCorrectAnswer()
+                } else {
+                    self.registerWrongAnswer()
+                }
             }
         }
     }

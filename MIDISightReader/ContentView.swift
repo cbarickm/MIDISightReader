@@ -101,35 +101,72 @@ struct ContentView: View {
                 .controlSize(.small)
             }
 
-            StaffView(
-                notes: midiManager.measure.notes,
-                currentIndex: midiManager.measure.index,
-                feedbackText: midiManager.feedbackText,
-                showBassStaff: selectedPool.notes.contains(where: { $0 < 60 }),
-                scale: CGFloat(staffScalePercent) / 100,
-                spelling: selectedPool.spelling,
-                hideOtherNotes: hideUpcomingNotes,
-                deepestPoolPosition: selectedPool.notes.map { staffPosition(for: $0) }.min(),
-                placementMode: midiManager.mode == .placeTheNote,
-                placedPosition: midiManager.placedPosition,
-                placedCorrect: midiManager.placedCorrect,
-                onPlace: { position in
-                    midiManager.handleStaffClick(position: position, accidental: heldAccidental)
+            if midiManager.mode == .evaluation {
+                HStack(spacing: 18) {
+                    Text("EVALUATION \(midiManager.evaluationProgress) / \(evaluationLength)")
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    if let mean = midiManager.evaluationStats.meanCorrectSeconds {
+                        Text("MEAN \(String(format: "%.2f", mean)) s")
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    if midiManager.evaluationStats.misses > 0 {
+                        Text("\(midiManager.evaluationStats.misses) MISSED")
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.red)
+                    }
+                    ProgressView(value: Double(midiManager.evaluationProgress),
+                                 total: Double(evaluationLength))
+                        .frame(width: 180)
                 }
-            )
-            .overlay {
-                StreakCelebrationView(celebration: midiManager.celebration)
             }
 
-            Text(midiManager.mode.instruction)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            if midiManager.evaluationFinished {
+                // The run is over: the scores replace the staff.
+                EvaluationResultsView(stats: midiManager.evaluationStats) {
+                    midiManager.resetCounters()
+                    keyboardFocused = true
+                }
+                .transition(.opacity)
+            } else {
+                let isEvaluation = midiManager.mode == .evaluation
+                StaffView(
+                    // An evaluation prompts one note at a time; the bar only
+                    // exists for the drills that read across it.
+                    notes: isEvaluation ? [midiManager.currentNote] : midiManager.measure.notes,
+                    currentIndex: isEvaluation ? 0 : midiManager.measure.index,
+                    feedbackText: midiManager.feedbackText,
+                    showBassStaff: isEvaluation || selectedPool.notes.contains(where: { $0 < 60 }),
+                    scale: CGFloat(staffScalePercent) / 100,
+                    spelling: isEvaluation ? .sharps : selectedPool.spelling,
+                    // Focus is part of an evaluation: one note, nothing to read
+                    // ahead into.
+                    hideOtherNotes: isEvaluation || hideUpcomingNotes,
+                    deepestPoolPosition: isEvaluation
+                        ? staffPosition(for: evaluationNotes.first ?? 24)
+                        : selectedPool.notes.map { staffPosition(for: $0) }.min(),
+                    placementMode: midiManager.mode == .placeTheNote,
+                    placedPosition: midiManager.placedPosition,
+                    placedCorrect: midiManager.placedCorrect,
+                    onPlace: { position in
+                        midiManager.handleStaffClick(position: position, accidental: heldAccidental)
+                    }
+                )
+                .overlay {
+                    StreakCelebrationView(celebration: midiManager.celebration)
+                }
 
-            if midiManager.mode == .placeTheNote {
-                PianoKeyboardView(highlightedNote: midiManager.currentNote,
-                                  pressedNotes: midiManager.activeNotes)
-                    .padding(.horizontal, 4)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                Text(midiManager.mode.instruction)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                if midiManager.mode == .placeTheNote {
+                    PianoKeyboardView(highlightedNote: midiManager.currentNote,
+                                      pressedNotes: midiManager.activeNotes)
+                        .padding(.horizontal, 4)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
         .animation(.easeOut(duration: 0.2), value: midiManager.mode)
