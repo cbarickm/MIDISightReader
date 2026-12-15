@@ -45,12 +45,12 @@ final class AudioEngine {
             return
         }
 
-        // Single-instrument piano fonts keep their grand at bank 0 / program 0,
-        // while General MIDI banks answer to the melodic default bank. Try the
-        // conventional one first, then bank 0.
+        // A single-instrument piano font keeps its grand at bank 0 / program 0 —
+        // the literal place to ask for. General MIDI banks, on the other hand,
+        // answer to the melodic default bank, so keep that as the fallback.
         let banks: [(msb: UInt8, lsb: UInt8)] = [
-            (UInt8(kAUSampler_DefaultMelodicBankMSB), UInt8(kAUSampler_DefaultBankLSB)),
-            (0, 0)
+            (0, 0),
+            (UInt8(kAUSampler_DefaultMelodicBankMSB), UInt8(kAUSampler_DefaultBankLSB))
         ]
         var lastError: Error?
         for bank in banks {
