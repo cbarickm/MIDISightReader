@@ -11,9 +11,9 @@ import Foundation
 /// How long an evaluation runs, in answered notes.
 let evaluationLength = 500
 
-/// The notes an evaluation asks for: the white keys of C major, C1 to C6.
+/// The notes an evaluation asks for: the white keys of C major, C2 to C6.
 let evaluationNotes: [UInt32] = {
-    let low: UInt32 = 24     // C1
+    let low: UInt32 = 36     // C2
     let high: UInt32 = 84    // C6
     let whiteSemitones: Set<Int> = [0, 2, 4, 5, 7, 9, 11]
     return (low...high).filter { whiteSemitones.contains(Int($0 % 12)) }
