@@ -68,16 +68,11 @@ final class MIDIManager {
     /// When the prompt appeared, so the right answer can be timed.
     private var promptStartedAt = Date()
 
-    private var inputLogCount = 0
-
-    /// Logs the first few inputs and then every fiftieth into the audio log, so
-    /// a silent-audio report shows whether the keypress reached the manager and
-    /// what it was judged as.
+    /// Logs every input and judgement into the audio log, so a silent-audio
+    /// report shows exactly which keypress reached the manager and how it was
+    /// judged. The log rotates on size, so nothing is lost by being verbose.
     private func logInput(_ message: String) {
-        inputLogCount += 1
-        if inputLogCount <= 8 || inputLogCount % 50 == 0 {
-            AudioLog.shared.write(message)
-        }
+        AudioLog.shared.write(message)
     }
 
     var evaluationProgress: Int { evaluationStats.completed }

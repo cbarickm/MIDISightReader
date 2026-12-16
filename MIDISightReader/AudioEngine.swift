@@ -160,11 +160,9 @@ final class AudioEngine {
     func noteOn(note: UInt8, velocity: UInt8) {
         ensureRunning(reason: "noteOn \(note)")
         notesRequested += 1
-        // First few notes and then every fiftieth: enough to prove the sampler
-        // is being driven without turning a 500-note run into a wall of text.
-        if notesRequested <= 5 || notesRequested % 50 == 0 {
-            log("noteOn \(note) vel \(velocity) #\(notesRequested) — running=\(engine.isRunning), font=\(loadedFontName ?? "none")")
-        }
+        // Every note is logged: the file rotates on size, so a full 500-note
+        // evaluation is kept and an earlier session is moved aside, not lost.
+        log("noteOn \(note) vel \(velocity) #\(notesRequested) — running=\(engine.isRunning), font=\(loadedFontName ?? "none")")
         sampler.startNote(note, withVelocity: velocity, onChannel: 0)
     }
 

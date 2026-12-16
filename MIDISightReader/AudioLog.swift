@@ -17,6 +17,7 @@ final class AudioLog {
     let fileURL: URL
 
     /// The log is rotated to `<name>.1` once it passes this many bytes.
+    /// 2 MB holds a full 500-note evaluation several times over.
     let maxBytes: Int
 
     private let lock = NSLock()
@@ -38,7 +39,7 @@ final class AudioLog {
         return base.appendingPathComponent("audio.log")
     }
 
-    init(fileURL: URL? = nil, maxBytes: Int = 512 * 1024) {
+    init(fileURL: URL? = nil, maxBytes: Int = 2 * 1024 * 1024) {
         self.fileURL = fileURL ?? Self.defaultFileURL()
         self.maxBytes = maxBytes
         try? FileManager.default.createDirectory(at: self.fileURL.deletingLastPathComponent(),
