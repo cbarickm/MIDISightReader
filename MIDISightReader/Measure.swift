@@ -2,9 +2,10 @@
 //  Measure.swift
 //  MIDISightReader
 //
-//  The bar of notes the player reads left to right. One measure is eight
-//  notes long, matching the streak length, so finishing a measure and
-//  completing a streak are the same event.
+//  The bar(s) of notes the player reads left to right. A random measure is
+//  eight notes long, matching the streak length, so finishing a random bar and
+//  completing a streak are the same event; a fixed passage can run longer
+//  (the four-bar melodic passages are sixteen notes).
 //
 
 import Foundation

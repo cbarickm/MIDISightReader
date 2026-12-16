@@ -54,7 +54,7 @@ struct NotePool: Identifiable, Hashable {
         NotePool(title: "1A · Middle C Position - Melodic",
                  notes: [53, 55, 57, 59, 60, 62, 64, 65, 67],
                  passages: MelodicPassages.middleCPosition),
-                 // Same nine keys, dealt as 25 fixed eight-note phrases in C major
+                 // Same nine keys, dealt as 50 fixed four-bar phrases in C major
 
         NotePool(title: "1A · C Position, RH",
                  notes: [60, 62, 64, 65, 67]),        // C4–G4
