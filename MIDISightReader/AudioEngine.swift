@@ -52,8 +52,11 @@ final class AudioEngine {
             object: engine,
             queue: .main
         ) { [weak self] _ in
+            // Bind strongly before hopping: a weak `self` is a mutable capture,
+            // which Swift 6 rejects inside the concurrently-executing Task.
+            guard let self else { return }
             Task { @MainActor in
-                self?.restart()
+                self.restart()
             }
         }
     }
@@ -90,12 +93,14 @@ final class AudioEngine {
             return
         }
 
-        // A single-instrument piano font keeps its grand at bank 0 / program 0 —
-        // the literal place to ask for. General MIDI banks, on the other hand,
-        // answer to the melodic default bank, so keep that as the fallback.
+        // AVAudioUnitSampler addresses sound-bank presets through the melodic
+        // bank (MSB 121) and maps that onto the font's bank 0. Asking for 0/0
+        // directly fails with -10851 ("Unable to find patch 0 bank 0x0/0") on
+        // a single-preset piano font, so melodic goes first and 0/0 is only the
+        // fallback for fonts that refuse the melodic address.
         let banks: [(msb: UInt8, lsb: UInt8)] = [
-            (0, 0),
-            (UInt8(kAUSampler_DefaultMelodicBankMSB), UInt8(kAUSampler_DefaultBankLSB))
+            (UInt8(kAUSampler_DefaultMelodicBankMSB), UInt8(kAUSampler_DefaultBankLSB)),
+            (0, 0)
         ]
         var lastError: Error?
         for bank in banks {
