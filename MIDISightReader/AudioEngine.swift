@@ -22,6 +22,10 @@ final class AudioEngine {
         // non-essential node that could swallow the signal.
         engine.connect(sampler, to: engine.mainMixerNode, format: nil)
 
+        // The meter measured peaks above 2.0 with dense playing, which clips at
+        // the output. Pull the sampler down 8 dB so the mix has headroom.
+        sampler.masterGain = -8
+
         log("engine init: attaching sampler → main mixer (no reverb) — pid \(ProcessInfo.processInfo.processIdentifier)")
         do {
 #if os(iOS)
