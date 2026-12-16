@@ -191,6 +191,8 @@ final class AudioEngine {
     /// "the app can't make sound" apart from "the MIDI input isn't reaching it".
     func selfTest() {
         log("self-test: running=\(engine.isRunning), output \(outputFormatSummary()), font=\(loadedFontName ?? "none") @ \(loadedBankDescription ?? "-")")
+        // Dump the attached graph once: sampler → reverb → mixer → output.
+        log("graph: \(engine)")
         ensureRunning(reason: "self-test")
         noteOn(note: 60, velocity: 100)
         Task {
