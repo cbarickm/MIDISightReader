@@ -96,6 +96,9 @@ final class MIDIManager {
     /// Clears the task on screen when the drill changes direction. Totals and
     /// the streak survive: they are session statistics, not this bar's state.
     private func beginNewTask() {
+        // Cancel whatever the previous task still had queued.
+        judgementSerial += 1
+        isAwaitingAdvance = false
         feedbackText = nil
         dealNewMeasure()
         if mode == .evaluation {
@@ -186,16 +189,18 @@ final class MIDIManager {
         // per-note times are the player's, not the audio engine's.
         let answeredAt = Date()
         Task { @MainActor in
-            // Typing answers the naming drill and the evaluation, never placement.
-            guard self.mode != .placeTheNote else { return }
-            // Play in the staff note's octave so the comparison is like for like,
-            // clamped to the valid MIDI range for high notes.
+            // Sound first and unconditionally: every key pressed is heard, in
+            // every mode and whatever the drill is showing or grading.
+            // Played in the staff note's octave so a wrong answer compares like
+            // for like, clamped to the valid MIDI range for high notes.
             let octaveBase = (self.currentNote / 12) * 12
             let played = min(octaveBase + UInt32(pitchClass(for: letter, accidental: accidental)), 127)
             self.audioEngine.noteOn(note: UInt8(clamping: played), velocity: 100)
             try? await Task.sleep(for: .milliseconds(220))
             self.audioEngine.noteOff(note: UInt8(clamping: played))
 
+            // Typing answers the naming drill and the evaluation, never placement.
+            guard self.mode != .placeTheNote else { return }
             self.judge(typed: letter, accidental: accidental, answeredAt: answeredAt)
         }
     }
@@ -226,18 +231,21 @@ final class MIDIManager {
     /// player placed so a wrong guess is audible the moment it lands.
     @MainActor
     func handleStaffClick(position: Int, accidental: NoteAccidental) {
-        guard mode == .placeTheNote, !isAwaitingAdvance else { return }
+        guard mode == .placeTheNote else { return }
 
         let placed = placedNote(atStaffPosition: position, accidental: accidental)
-        let isCorrect = placed == currentNote
-        measure.place(at: position, correct: isCorrect)
-
         let pitch = UInt8(clamping: placed)
+        // Heard first and always: extra clicks during feedback still sound.
         audioEngine.noteOn(note: pitch, velocity: 100)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(180))
             self.audioEngine.noteOff(note: pitch)
         }
+
+        // One prompt takes one judgement, so a burst of clicks scores once.
+        guard !isAwaitingAdvance else { return }
+        let isCorrect = placed == currentNote
+        measure.place(at: position, correct: isCorrect)
 
         if isCorrect {
             registerCorrectAnswer()
@@ -257,6 +265,8 @@ final class MIDIManager {
     private func registerEvaluationCorrect(answeredAt: Date) {
         guard mode == .evaluation, !isAwaitingAdvance, !evaluationStats.finished else { return }
         isAwaitingAdvance = true
+        judgementSerial += 1
+        let serial = judgementSerial
 
         evaluationStats.recordCorrect(note: evaluationNote,
                                       seconds: answeredAt.timeIntervalSince(promptStartedAt))
@@ -264,6 +274,7 @@ final class MIDIManager {
 
         Task { @MainActor in
             try? await Task.sleep(for: correctAnswerDebounce)
+            guard self.judgementSerial == serial else { return }
             if self.feedbackText == "CORRECT" { self.feedbackText = nil }
             if !self.evaluationStats.finished {
                 self.promptNextEvaluationNote()
@@ -279,6 +290,8 @@ final class MIDIManager {
     private func registerEvaluationMiss() {
         guard mode == .evaluation, !isAwaitingAdvance, !evaluationStats.finished else { return }
         isAwaitingAdvance = true
+        judgementSerial += 1
+        let serial = judgementSerial
 
         evaluationStats.recordMiss(note: evaluationNote)
         feedbackText = "INCORRECT"
@@ -286,6 +299,7 @@ final class MIDIManager {
 
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
+            guard self.judgementSerial == serial else { return }
             if self.feedbackText == "INCORRECT" { self.feedbackText = nil }
             self.isAwaitingAdvance = false
         }
@@ -293,14 +307,22 @@ final class MIDIManager {
 
     // MARK: - Feedback
 
-    /// True while the correct-answer burst is playing. Input is ignored until
-    /// the next note is dealt, so a fast double-press can't score twice.
+    /// True while an answer's feedback is playing. One prompt takes one
+    /// judgement: a chord or a rolled keypress is heard in full but only its
+    /// first note scores, so simultaneous input cannot stack misses, fire
+    /// several error cues, or rewind the bar more than once.
     private var isAwaitingAdvance = false
+
+    /// Bumped by every judgement and by every reset, so delayed work belonging
+    /// to an earlier answer (a rewind, a new bar) can never land on a later one.
+    private var judgementSerial = 0
 
     @MainActor
     private func registerCorrectAnswer() {
         guard !isAwaitingAdvance else { return }
         isAwaitingAdvance = true
+        judgementSerial += 1
+        let serial = judgementSerial
         feedbackText = "CORRECT"
 
         if let kind = streak.recordCorrect() {
@@ -311,6 +333,7 @@ final class MIDIManager {
             // Let the note burst before the next one is dealt, so the effect
             // lands on the note that was actually answered.
             try? await Task.sleep(for: correctAnswerDebounce)
+            guard self.judgementSerial == serial else { return }
             if self.feedbackText == "CORRECT" {
                 self.feedbackText = nil
             }
@@ -325,16 +348,24 @@ final class MIDIManager {
     /// Clears itself so one wrong note doesn't leave the screen red forever.
     @MainActor
     private func registerWrongAnswer() {
+        // One prompt, one judgement: extra notes from a chord are already
+        // audible, but they neither stack misses nor rewind the bar again.
+        guard !isAwaitingAdvance else { return }
+        isAwaitingAdvance = true
+        judgementSerial += 1
+        let serial = judgementSerial
         streak.recordWrong()
         feedbackText = "INCORRECT"
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
+            guard self.judgementSerial == serial else { return }
             if self.feedbackText == "INCORRECT" {
                 self.feedbackText = nil
             }
             // A wrong note sends the player back to the top of the bar. The
             // shake plays on the note they answered before the bar rewinds.
             self.measure.restart()
+            self.isAwaitingAdvance = false
         }
     }
 
@@ -342,6 +373,9 @@ final class MIDIManager {
     /// and any feedback still on screen. In evaluation it also starts a new run.
     @MainActor
     func resetCounters() {
+        // Cancel whatever the previous answer still had queued.
+        judgementSerial += 1
+        isAwaitingAdvance = false
         streak.reset()
         celebration = nil
         feedbackText = nil
