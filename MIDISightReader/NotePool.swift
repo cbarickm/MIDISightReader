@@ -36,6 +36,9 @@ struct NotePool: Identifiable, Hashable {
     /// How black keys in this pool are spelled. Drives both the accidental
     /// glyph on the staff and which keystroke counts as a correct answer.
     var spelling: SpellingPreference = .sharps
+    /// Fixed eight-note melodies, dealt in order instead of drawing notes at
+    /// random. Empty means the pool shuffles its notes as before.
+    var passages: [[UInt32]] = []
 
     var id: String { title }
 
@@ -48,6 +51,10 @@ struct NotePool: Identifiable, Hashable {
         NotePool(title: "1A · Middle C Position",
                  notes: [53, 55, 57, 59, 60, 62, 64, 65, 67]),
                  // LH: thumb C4 down to F3; RH: thumb C4 up to G4
+        NotePool(title: "1A Middle C Position - Melodic",
+                 notes: [53, 55, 57, 59, 60, 62, 64, 65, 67],
+                 passages: MelodicPassages.middleCPosition),
+                 // Same nine keys, dealt as 25 fixed eight-note phrases in C major
 
         NotePool(title: "1A · C Position, RH",
                  notes: [60, 62, 64, 65, 67]),        // C4–G4

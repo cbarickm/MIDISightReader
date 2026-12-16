@@ -36,8 +36,7 @@ struct ContentView: View {
                 }
                 .pickerStyle(.menu)
                 .onChange(of: selectedPool) { _, newPool in
-                    midiManager.currentPool = newPool.notes
-                    midiManager.currentSpelling = newPool.spelling
+                    midiManager.select(newPool)
                     midiManager.feedbackText = nil
                     keyboardFocused = true
                 }

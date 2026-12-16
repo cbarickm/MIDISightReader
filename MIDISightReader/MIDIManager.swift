@@ -15,6 +15,20 @@ final class MIDIManager {
         didSet { dealNewMeasure() }
     }
     var currentSpelling: SpellingPreference = NotePool.allPools[0].spelling
+    /// Fixed melodies for the selected pool; empty means notes are drawn at random.
+    private var currentPassages: [[UInt32]] = []
+    /// Which passage to deal next, so phrases come up in order and do not repeat
+    /// until the whole set has been played through.
+    private var passageCursor = 0
+
+    /// Switches to a pool: its notes, its spelling and its passages. The notes
+    /// are set last because that assignment deals the first bar.
+    func select(_ pool: NotePool) {
+        currentPassages = pool.passages
+        passageCursor = 0
+        currentSpelling = pool.spelling
+        currentPool = pool.notes
+    }
 
     /// Which direction the drill runs. Switching discards the current bar so
     /// the player never carries a half-answered measure across modes.
@@ -67,8 +81,14 @@ final class MIDIManager {
         dealNewMeasure()
     }
 
-    /// Deals a fresh measure from the current pool.
+    /// Deals the next bar: the pool's next fixed passage when it has them,
+    /// otherwise eight notes drawn at random from its notes.
     private func dealNewMeasure() {
+        if !currentPassages.isEmpty {
+            measure = Measure(notes: currentPassages[passageCursor % currentPassages.count])
+            passageCursor += 1
+            return
+        }
         var generator = SystemRandomNumberGenerator()
         measure = Measure.random(from: currentPool, using: &generator)
     }
