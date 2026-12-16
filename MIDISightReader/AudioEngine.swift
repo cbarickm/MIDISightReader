@@ -9,6 +9,9 @@ import Foundation
 final class AudioEngine {
     private let engine = AVAudioEngine()
     private let sampler = AVAudioUnitSampler()
+    /// Peak level of what the mixer actually produced, for the log.
+    private let meter = AudioMeter()
+    private var meterTask: Task<Void, Never>?
 
     init() {
         engine.attach(sampler)
@@ -27,6 +30,8 @@ final class AudioEngine {
 #endif
             try engine.start()
             log("engine started — output \(outputFormatSummary()), mixer volume \(engine.mainMixerNode.outputVolume), sampler gain \(sampler.masterGain) dB")
+            installMeter()
+            startMeterReporting()
             try loadPiano()
             observeConfigurationChanges()
         } catch {
@@ -101,9 +106,53 @@ final class AudioEngine {
         do {
             try engine.start()
             log("restart ok — running=\(engine.isRunning), output \(outputFormatSummary()), font=\(loadedFontName ?? "none")")
+            installMeter()
         } catch {
             // Expected while no output device exists; the next change retries.
             log("restart FAILED: \(error)")
+        }
+    }
+
+    /// Taps the main mixer to measure what the engine actually renders. This is
+    /// the only way to tell "rendering silence" apart from "rendering sound the
+    /// user cannot hear".
+    private func installMeter() {
+        let mixer = engine.mainMixerNode
+        let format = mixer.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            log("meter: mixer has no output format yet — tap not installed")
+            return
+        }
+        mixer.removeTap(onBus: 0)
+        mixer.installTap(onBus: 0, bufferSize: 1024, format: format) { [meter] buffer, _ in
+            guard let samples = buffer.floatChannelData?[0] else { return }
+            let count = Int(buffer.frameLength)
+            guard count > 0 else { return }
+            var peak: Float = 0
+            for i in 0..<count {
+                let value = abs(samples[i])
+                if value > peak { peak = value }
+            }
+            meter.record(peak)
+        }
+        log("meter: tap installed on main mixer (\(format.sampleRate) Hz, \(format.channelCount) ch)")
+    }
+
+    /// Reports the measured peak twice a second whenever notes are playing.
+    private func startMeterReporting() {
+        meterTask?.cancel()
+        meterTask = Task { [weak self] in
+            var lastNotes = -1
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let self else { return }
+                let peak = self.meter.take()
+                let notes = self.notesRequested
+                if notes != lastNotes || peak > 0 {
+                    self.log(String(format: "meter: peak %.4f over the last 0.5 s — %d notes requested so far", peak, notes))
+                    lastNotes = notes
+                }
+            }
         }
     }
 
