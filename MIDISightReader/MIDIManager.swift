@@ -68,6 +68,18 @@ final class MIDIManager {
     /// When the prompt appeared, so the right answer can be timed.
     private var promptStartedAt = Date()
 
+    private var inputLogCount = 0
+
+    /// Logs the first few inputs and then every fiftieth into the audio log, so
+    /// a silent-audio report shows whether the keypress reached the manager and
+    /// what it was judged as.
+    private func logInput(_ message: String) {
+        inputLogCount += 1
+        if inputLogCount <= 8 || inputLogCount % 50 == 0 {
+            AudioLog.shared.write(message)
+        }
+    }
+
     var evaluationProgress: Int { evaluationStats.completed }
     var evaluationFinished: Bool { mode == .evaluation && evaluationStats.finished }
 
@@ -199,6 +211,7 @@ final class MIDIManager {
             try? await Task.sleep(for: .milliseconds(220))
             self.audioEngine.noteOff(note: UInt8(clamping: played))
 
+            self.logInput("input typed \(letter.rawValue.uppercased()) — mode=\(self.mode.rawValue), awaiting=\(self.isAwaitingAdvance)")
             // Typing answers the naming drill and the evaluation, never placement.
             guard self.mode != .placeTheNote else { return }
             self.judge(typed: letter, accidental: accidental, answeredAt: answeredAt)
@@ -210,6 +223,7 @@ final class MIDIManager {
         guard !isAwaitingAdvance else { return }
         let target = NoteSpelling(note: currentNote, preferring: currentSpelling)
         let isCorrect = target.matches(letter: letter, accidental: accidental)
+        logInput("judge \(midiNoteName(currentNote)): \(isCorrect ? "correct" : "wrong")")
 
         switch mode {
         case .evaluation:
@@ -390,6 +404,7 @@ final class MIDIManager {
         Task { @MainActor in
             self.audioEngine.noteOn(note: UInt8(clamping: note),
                                     velocity: UInt8(clamping: velocity))
+            self.logInput("input MIDI \(note) vel \(velocity) — mode=\(self.mode.rawValue), awaiting=\(self.isAwaitingAdvance)")
             guard self.activeNotes.insert(note).inserted else { return }
             guard !self.isAwaitingAdvance else { return }
             switch self.mode {
