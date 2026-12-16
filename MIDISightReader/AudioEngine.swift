@@ -23,18 +23,44 @@ final class AudioEngine {
         engine.connect(sampler, to: reverb, format: nil)
         engine.connect(reverb, to: engine.mainMixerNode, format: nil)
 
+        log("engine init: attaching sampler → reverb → mixer")
         do {
 #if os(iOS)
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
 #endif
             try engine.start()
+            log("engine started — output \(outputFormatSummary())")
             try loadPiano()
             observeConfigurationChanges()
         } catch {
-            print("AudioEngine setup failed: \(error)")
+            log("engine setup FAILED: \(error)")
         }
     }
+
+    // MARK: - Logging
+
+    private func log(_ message: String) {
+        AudioLog.shared.write(message)
+    }
+
+    /// The hardware output format the engine is currently rendering into.
+    private func outputFormatSummary() -> String {
+        let format = engine.outputNode.outputFormat(forBus: 0)
+        return String(format: "%.0f Hz, %d ch", format.sampleRate, Int(format.channelCount))
+    }
+
+    /// One line for the debug overlay: is the engine actually running, on what
+    /// format, with which font, and how many notes has it been asked to play.
+    var statusLine: String {
+        let state = engine.isRunning ? "running" : "STOPPED"
+        return "ENG \(state) · \(outputFormatSummary()) · font \(loadedFontName ?? "none") · notes \(notesRequested)"
+    }
+
+    /// Where the log file lives, for the overlay's reveal button.
+    var logPath: String { AudioLog.shared.fileURL.path }
+
+    // MARK: - Font
 
     /// Name and bank of the SoundFont actually loaded, for the debug overlay.
     private(set) var loadedFontName: String?
@@ -56,15 +82,18 @@ final class AudioEngine {
             // which Swift 6 rejects inside the concurrently-executing Task.
             guard let self else { return }
             Task { @MainActor in
-                self.restart()
+                self.log("configuration-change notification (running=\(self.engine.isRunning))")
+                self.restart(reason: "output device changed")
             }
         }
+        log("observing \(AVAudioEngine.configurationChangeNotification.rawValue)")
     }
 
     /// Reconnects the graph against whatever output device is current and starts
     /// the engine. Safe to call when the device is still missing: the start
     /// throws, and the next device change (or the next note) tries again.
-    func restart() {
+    func restart(reason: String = "manual") {
+        log("restart (\(reason)): was running=\(engine.isRunning)")
         engine.stop()
 
         // The connections may carry the dead device's format; remake them with
@@ -77,21 +106,22 @@ final class AudioEngine {
 
         do {
             try engine.start()
-            if loadedFontName != nil {
-                print("AudioEngine restarted on the current output device")
-            }
+            log("restart ok — running=\(engine.isRunning), output \(outputFormatSummary()), font=\(loadedFontName ?? "none")")
         } catch {
             // Expected while no output device exists; the next change retries.
-            print("AudioEngine could not restart: \(error)")
+            log("restart FAILED: \(error)")
         }
     }
 
     /// Loads the piano preset out of the bundle's SoundFont.
     private func loadPiano() throws {
         guard let url = pianoSoundBankURL() else {
-            print("No piano SoundFont in the bundle — add a .sf2 file to the Xcode target")
+            log("no piano SoundFont in the bundle — add a .sf2 file to the Xcode target")
             return
         }
+
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+        log(String(format: "soundfont: loading %@ (%.1f MB)", url.lastPathComponent, Double(bytes) / 1_048_576))
 
         // AVAudioUnitSampler addresses sound-bank presets through the melodic
         // bank (MSB 121) and maps that onto the font's bank 0. Asking for 0/0
@@ -109,11 +139,12 @@ final class AudioEngine {
                                                     program: 0,
                                                     bankMSB: bank.msb,
                                                     bankLSB: bank.lsb)
-                print("Loaded \(url.lastPathComponent) — bank \(bank.msb)/\(bank.lsb), program 0")
+                log("soundfont loaded: \(url.lastPathComponent) — bank \(bank.msb)/\(bank.lsb), program 0")
                 loadedFontName = url.lastPathComponent
                 loadedBankDescription = "bank \(bank.msb)/\(bank.lsb)"
                 return
             } catch {
+                log("soundfont bank \(bank.msb)/\(bank.lsb) refused: \(error)")
                 lastError = error
             }
         }
@@ -128,17 +159,27 @@ final class AudioEngine {
         return urls.first { $0.lastPathComponent == name }
     }
 
+    // MARK: - Playing
+
+    private var notesRequested = 0
+
     func noteOn(note: UInt8, velocity: UInt8) {
-        ensureRunning()
+        ensureRunning(reason: "noteOn \(note)")
+        notesRequested += 1
+        // First few notes and then every fiftieth: enough to prove the sampler
+        // is being driven without turning a 500-note run into a wall of text.
+        if notesRequested <= 5 || notesRequested % 50 == 0 {
+            log("noteOn \(note) vel \(velocity) #\(notesRequested) — running=\(engine.isRunning), font=\(loadedFontName ?? "none")")
+        }
         sampler.startNote(note, withVelocity: velocity, onChannel: 0)
     }
 
     /// The engine stops itself when the output device goes away, and macOS does
     /// not always deliver the configuration-change notification for that, so
     /// every attempt to make sound also checks the engine is actually running.
-    private func ensureRunning() {
+    private func ensureRunning(reason: String) {
         if !engine.isRunning {
-            restart()
+            restart(reason: "engine stopped before \(reason)")
         }
     }
 
@@ -146,10 +187,22 @@ final class AudioEngine {
         sampler.stopNote(note, onChannel: 0)
     }
 
+    /// Plays a plain middle C and logs the full state — the quickest way to tell
+    /// "the app can't make sound" apart from "the MIDI input isn't reaching it".
+    func selfTest() {
+        log("self-test: running=\(engine.isRunning), output \(outputFormatSummary()), font=\(loadedFontName ?? "none") @ \(loadedBankDescription ?? "-")")
+        ensureRunning(reason: "self-test")
+        noteOn(note: 60, velocity: 100)
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            self.noteOff(note: 60)
+        }
+    }
+
     /// A short rising chime for a completed streak. Reuses the sampler, so it
     /// stays silent until the piano soundfont is present in the bundle.
     func chime() {
-        ensureRunning()
+        ensureRunning(reason: "chime")
         Task {
             let notes: [UInt8] = [84, 88, 91, 96]   // C6, E6, G6, C7
             for note in notes {
@@ -166,7 +219,7 @@ final class AudioEngine {
     /// The wrong-answer cue: a low open fifth crushed into a semitone cluster,
     /// so it reads as a buzz rather than as music.
     func errorCue() {
-        ensureRunning()
+        ensureRunning(reason: "errorCue")
         Task {
             let notes: [UInt8] = [40, 41, 45]   // E2, F2, A2 — dissonant cluster
             for note in notes {

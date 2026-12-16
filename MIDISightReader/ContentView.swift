@@ -6,6 +6,9 @@
 //
 
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 struct ContentView: View {
     @State private var midiManager = MIDIManager()
@@ -224,6 +227,25 @@ struct ContentView: View {
                     } ?? "SF2 none loaded — silent")
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
                         .foregroundStyle(midiManager.audioEngine.loadedFontName == nil ? Color.red : Color.secondary)
+
+                    Text(midiManager.audioEngine.statusLine)
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 8) {
+                        Button("Test tone") {
+                            midiManager.audioEngine.selfTest()
+                        }
+                        .controlSize(.mini)
+#if os(macOS)
+                        Button("Reveal log") {
+                            NSWorkspace.shared.activateFileViewerSelecting(
+                                [URL(fileURLWithPath: midiManager.audioEngine.logPath)]
+                            )
+                        }
+                        .controlSize(.mini)
+#endif
+                    }
 
                     ForEach(midiManager.activeNotes.sorted(), id: \.self) { note in
                         Text("MIDI \(note) · \(midiNoteName(note))")
