@@ -8,32 +8,45 @@ import Foundation
 
 final class AudioEngine {
     private let engine = AVAudioEngine()
-    private let sampler = AVAudioUnitSampler()
+
+    /// AVAudioUnitSampler has a fixed voice ceiling, and a released note keeps
+    /// its voice busy for the whole decay tail (~5 s in this font). Dense
+    /// legato playing therefore exhausted one sampler after ~40 notes and went
+    /// silent until the tails finished. Notes are spread over several samplers
+    /// round-robin, which multiplies the number of voices available.
+    private static let samplerCount = 4
+    private let samplers: [AVAudioUnitSampler]
+    /// Which sampler started each held pitch, so noteOff stops the right one.
+    private var voiceSampler: [UInt8: Int] = [:]
+    private var voiceCursor = 0
+
     /// Peak level of what the mixer actually produced, for the log.
     private let meter = AudioMeter()
     private var meterTask: Task<Void, Never>?
 
     init() {
-        engine.attach(sampler)
+        samplers = (0..<Self.samplerCount).map { _ in AVAudioUnitSampler() }
 
-        // Straight sampler → main mixer. A reverb unit used to sit in this path;
-        // it was removed because notes were reaching a running engine with the
-        // font loaded and still coming out silent, leaving it as the one
-        // non-essential node that could swallow the signal.
-        engine.connect(sampler, to: engine.mainMixerNode, format: nil)
+        // Straight samplers → main mixer. A reverb unit used to sit in this
+        // path; it was removed because notes were reaching a running engine
+        // with the font loaded and still coming out silent, leaving it as the
+        // one non-essential node that could swallow the signal.
+        for sampler in samplers {
+            engine.attach(sampler)
+            engine.connect(sampler, to: engine.mainMixerNode, format: nil)
+            // The meter measured peaks above 2.0 with dense playing, which
+            // clips at the output. Pull each sampler down 8 dB for headroom.
+            sampler.masterGain = -8
+        }
 
-        // The meter measured peaks above 2.0 with dense playing, which clips at
-        // the output. Pull the sampler down 8 dB so the mix has headroom.
-        sampler.masterGain = -8
-
-        log("engine init: attaching sampler → main mixer (no reverb) — pid \(ProcessInfo.processInfo.processIdentifier)")
+        log("engine init: attaching \(samplers.count) samplers → main mixer (no reverb) — pid \(ProcessInfo.processInfo.processIdentifier)")
         do {
 #if os(iOS)
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
 #endif
             try engine.start()
-            log("engine started — output \(outputFormatSummary()), mixer volume \(engine.mainMixerNode.outputVolume), sampler gain \(sampler.masterGain) dB")
+            log("engine started — output \(outputFormatSummary()), mixer volume \(engine.mainMixerNode.outputVolume), sampler gain \(samplers[0].masterGain) dB")
             installMeter()
             startMeterReporting()
             try loadPiano()
@@ -102,9 +115,11 @@ final class AudioEngine {
         engine.stop()
 
         // The connections may carry the dead device's format; remake them with
-        // `nil` so both pick up the current hardware format.
-        engine.disconnectNodeOutput(sampler)
-        engine.connect(sampler, to: engine.mainMixerNode, format: nil)
+        // `nil` so they pick up the current hardware format.
+        for sampler in samplers {
+            engine.disconnectNodeOutput(sampler)
+            engine.connect(sampler, to: engine.mainMixerNode, format: nil)
+        }
         engine.prepare()
 
         do {
@@ -156,16 +171,18 @@ final class AudioEngine {
                 if notes != lastNotes || peak > 0 {
                     self.log(String(format: "meter: peak %.4f over the last 0.5 s — %d notes requested, %d held", peak, notes, self.heldNotes.count))
                 }
-                // Notes started in a window that rendered (near) nothing is the
-                // voice-starvation signature. Two windows in a row and the
-                // sampler is stuck: free its voices so the next key sounds.
+                // Notes were started in a window that rendered (near) nothing:
+                // the sampler is out of voices. A fresh piano note peaks at
+                // ~0.1–0.9 even at low velocity, so < 0.02 is silence. After
+                // two such windows in a row, cut the ringing tails loose so the
+                // very next key has a voice again.
                 if notes != lastNotes {
-                    if peak < 0.0005 { silentWindowsWithNotes += 1 } else { silentWindowsWithNotes = 0 }
+                    if peak < 0.02 { silentWindowsWithNotes += 1 } else { silentWindowsWithNotes = 0 }
                 } else {
                     silentWindowsWithNotes = 0
                 }
                 if silentWindowsWithNotes >= 2 {
-                    self.log("audio STALLED: notes requested but mixer silent — held=\(self.heldNotes.count); sending All Notes Off + All Sound Off")
+                    self.log("audio STALLED: notes requested but mixer silent — held=\(self.heldNotes.count); cutting ringing voices (All Sound Off)")
                     self.panicStopAll()
                     silentWindowsWithNotes = 0
                 }
@@ -174,7 +191,7 @@ final class AudioEngine {
         }
     }
 
-    /// Loads the piano preset out of the bundle's SoundFont.
+    /// Loads the piano preset out of the bundle's SoundFont into every sampler.
     private func loadPiano() throws {
         guard let url = pianoSoundBankURL() else {
             log("no piano SoundFont in the bundle — add a .sf2 file to the Xcode target")
@@ -196,11 +213,13 @@ final class AudioEngine {
         var lastError: Error?
         for bank in banks {
             do {
-                try sampler.loadSoundBankInstrument(at: url,
-                                                    program: 0,
-                                                    bankMSB: bank.msb,
-                                                    bankLSB: bank.lsb)
-                log("soundfont loaded: \(url.lastPathComponent) — bank \(bank.msb)/\(bank.lsb), program 0")
+                for sampler in samplers {
+                    try sampler.loadSoundBankInstrument(at: url,
+                                                        program: 0,
+                                                        bankMSB: bank.msb,
+                                                        bankLSB: bank.lsb)
+                }
+                log("soundfont loaded: \(url.lastPathComponent) — bank \(bank.msb)/\(bank.lsb), program 0, \(samplers.count) samplers")
                 loadedFontName = url.lastPathComponent
                 loadedBankDescription = "bank \(bank.msb)/\(bank.lsb)"
                 return
@@ -223,18 +242,20 @@ final class AudioEngine {
     // MARK: - Playing
 
     private var notesRequested = 0
-    /// Keys we have told the sampler to start and not yet told to stop. A count
-    /// that climbs without bound is the voice-pile-up signature.
+    /// Keys we have told a sampler to start and not yet told to stop.
     private var heldNotes: Set<UInt8> = []
 
     func noteOn(note: UInt8, velocity: UInt8) {
         ensureRunning(reason: "noteOn \(note)")
         notesRequested += 1
         heldNotes.insert(note)
+        let index = voiceCursor % samplers.count
+        voiceCursor += 1
+        voiceSampler[note] = index
         // Every note is logged: the file rotates on size, so a full 500-note
         // evaluation is kept and an earlier session is moved aside, not lost.
-        log("noteOn \(note) vel \(velocity) #\(notesRequested) — running=\(engine.isRunning), held=\(heldNotes.count), font=\(loadedFontName ?? "none")")
-        sampler.startNote(note, withVelocity: velocity, onChannel: 0)
+        log("noteOn \(note) vel \(velocity) #\(notesRequested) — running=\(engine.isRunning), held=\(heldNotes.count), sampler=\(index), font=\(loadedFontName ?? "none")")
+        samplers[index].startNote(note, withVelocity: velocity, onChannel: 0)
     }
 
     /// The engine stops itself when the output device goes away, and macOS does
@@ -248,26 +269,38 @@ final class AudioEngine {
 
     func noteOff(note: UInt8) {
         heldNotes.remove(note)
+        let index = voiceSampler.removeValue(forKey: note)
         log("noteOff \(note) — held=\(heldNotes.count)")
-        sampler.stopNote(note, onChannel: 0)
+        if let index {
+            samplers[index].stopNote(note, onChannel: 0)
+        } else {
+            // No record of which sampler started it (e.g. a duplicate note-on);
+            // tell them all so no voice is left ringing on its own.
+            for sampler in samplers { sampler.stopNote(note, onChannel: 0) }
+        }
     }
 
-    /// Frees the sampler's voices: stops every held note and sends All Notes Off
-    /// (CC 123) and All Sound Off (CC 120). Used when the meter shows notes
-    /// being requested while the mixer renders nothing.
+    /// Frees the samplers' voices: stops every held note and sends All Notes
+    /// Off (CC 123) and All Sound Off (CC 120) to every sampler. Used when the
+    /// meter shows notes being requested while the mixer renders nothing —
+    /// All Sound Off kills the ringing release tails instantly instead of
+    /// waiting seconds for them to decay, so the next key has a voice.
     private func panicStopAll() {
-        for note in heldNotes {
-            sampler.stopNote(note, onChannel: 0)
+        for sampler in samplers {
+            for note in heldNotes {
+                sampler.stopNote(note, onChannel: 0)
+            }
+            sampler.sendController(123, withValue: 0, onChannel: 0)   // All Notes Off
+            sampler.sendController(120, withValue: 0, onChannel: 0)   // All Sound Off
         }
-        sampler.sendController(123, withValue: 0, onChannel: 0)   // All Notes Off
-        sampler.sendController(120, withValue: 0, onChannel: 0)   // All Sound Off
+        voiceSampler.removeAll()
     }
 
     /// Plays a plain middle C and logs the full state — the quickest way to tell
     /// "the app can't make sound" apart from "the MIDI input isn't reaching it".
     func selfTest() {
         log("self-test: running=\(engine.isRunning), output \(outputFormatSummary()), font=\(loadedFontName ?? "none") @ \(loadedBankDescription ?? "-")")
-        // Dump the attached graph once: sampler → reverb → mixer → output.
+        // Dump the attached graph once: samplers → mixer → output.
         log("graph: \(engine)")
         ensureRunning(reason: "self-test")
         noteOn(note: 60, velocity: 100)
@@ -281,6 +314,7 @@ final class AudioEngine {
     /// stays silent until the piano soundfont is present in the bundle.
     func chime() {
         ensureRunning(reason: "chime")
+        let sampler = samplers[0]
         Task {
             let notes: [UInt8] = [84, 88, 91, 96]   // C6, E6, G6, C7
             for note in notes {
@@ -298,6 +332,7 @@ final class AudioEngine {
     /// so it reads as a buzz rather than as music.
     func errorCue() {
         ensureRunning(reason: "errorCue")
+        let sampler = samplers[1 % samplers.count]
         Task {
             let notes: [UInt8] = [40, 41, 45]   // E2, F2, A2 — dissonant cluster
             for note in notes {
