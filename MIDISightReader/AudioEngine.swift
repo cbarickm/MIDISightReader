@@ -4,6 +4,7 @@
 //
 
 import AVFoundation
+import Foundation
 
 final class AudioEngine {
     private let engine = AVAudioEngine()
@@ -29,6 +30,7 @@ final class AudioEngine {
 #endif
             try engine.start()
             try loadPiano()
+            observeConfigurationChanges()
         } catch {
             print("AudioEngine setup failed: \(error)")
         }
@@ -37,6 +39,49 @@ final class AudioEngine {
     /// Name and bank of the SoundFont actually loaded, for the debug overlay.
     private(set) var loadedFontName: String?
     private(set) var loadedBankDescription: String?
+
+    /// Watches for output-device changes, which stop and uninitialise the engine.
+    private var configurationObserver: NSObjectProtocol?
+
+    /// When the output device is removed or its format changes, the engine stops
+    /// and uninitialises itself while keeping the old formats on its connections.
+    /// Nothing restarts it, so the graph is rebuilt on the new device here.
+    private func observeConfigurationChanges() {
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.restart()
+            }
+        }
+    }
+
+    /// Reconnects the graph against whatever output device is current and starts
+    /// the engine. Safe to call when the device is still missing: the start
+    /// throws, and the next device change (or the next note) tries again.
+    func restart() {
+        engine.stop()
+
+        // The connections may carry the dead device's format; remake them with
+        // `nil` so both pick up the current hardware format.
+        engine.disconnectNodeOutput(sampler)
+        engine.disconnectNodeOutput(reverb)
+        engine.connect(sampler, to: reverb, format: nil)
+        engine.connect(reverb, to: engine.mainMixerNode, format: nil)
+        engine.prepare()
+
+        do {
+            try engine.start()
+            if loadedFontName != nil {
+                print("AudioEngine restarted on the current output device")
+            }
+        } catch {
+            // Expected while no output device exists; the next change retries.
+            print("AudioEngine could not restart: \(error)")
+        }
+    }
 
     /// Loads the piano preset out of the bundle's SoundFont.
     private func loadPiano() throws {
@@ -79,7 +124,17 @@ final class AudioEngine {
     }
 
     func noteOn(note: UInt8, velocity: UInt8) {
+        ensureRunning()
         sampler.startNote(note, withVelocity: velocity, onChannel: 0)
+    }
+
+    /// The engine stops itself when the output device goes away, and macOS does
+    /// not always deliver the configuration-change notification for that, so
+    /// every attempt to make sound also checks the engine is actually running.
+    private func ensureRunning() {
+        if !engine.isRunning {
+            restart()
+        }
     }
 
     func noteOff(note: UInt8) {
@@ -89,6 +144,7 @@ final class AudioEngine {
     /// A short rising chime for a completed streak. Reuses the sampler, so it
     /// stays silent until the piano soundfont is present in the bundle.
     func chime() {
+        ensureRunning()
         Task {
             let notes: [UInt8] = [84, 88, 91, 96]   // C6, E6, G6, C7
             for note in notes {
@@ -105,6 +161,7 @@ final class AudioEngine {
     /// The wrong-answer cue: a low open fifth crushed into a semitone cluster,
     /// so it reads as a buzz rather than as music.
     func errorCue() {
+        ensureRunning()
         Task {
             let notes: [UInt8] = [40, 41, 45]   // E2, F2, A2 — dissonant cluster
             for note in notes {
