@@ -9,28 +9,24 @@ import Foundation
 final class AudioEngine {
     private let engine = AVAudioEngine()
     private let sampler = AVAudioUnitSampler()
-    private let reverb = AVAudioUnitReverb()
 
     init() {
         engine.attach(sampler)
-        engine.attach(reverb)
 
-        // Piano samples are recorded close to the strings; a little room
-        // ambience stops them sounding flat and lifeless on headphones.
-        reverb.loadFactoryPreset(.mediumRoom)
-        reverb.wetDryMix = 14
+        // Straight sampler → main mixer. A reverb unit used to sit in this path;
+        // it was removed because notes were reaching a running engine with the
+        // font loaded and still coming out silent, leaving it as the one
+        // non-essential node that could swallow the signal.
+        engine.connect(sampler, to: engine.mainMixerNode, format: nil)
 
-        engine.connect(sampler, to: reverb, format: nil)
-        engine.connect(reverb, to: engine.mainMixerNode, format: nil)
-
-        log("engine init: attaching sampler → reverb → mixer")
+        log("engine init: attaching sampler → main mixer (no reverb) — pid \(ProcessInfo.processInfo.processIdentifier)")
         do {
 #if os(iOS)
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
 #endif
             try engine.start()
-            log("engine started — output \(outputFormatSummary())")
+            log("engine started — output \(outputFormatSummary()), mixer volume \(engine.mainMixerNode.outputVolume), sampler gain \(sampler.masterGain) dB")
             try loadPiano()
             observeConfigurationChanges()
         } catch {
@@ -99,9 +95,7 @@ final class AudioEngine {
         // The connections may carry the dead device's format; remake them with
         // `nil` so both pick up the current hardware format.
         engine.disconnectNodeOutput(sampler)
-        engine.disconnectNodeOutput(reverb)
-        engine.connect(sampler, to: reverb, format: nil)
-        engine.connect(reverb, to: engine.mainMixerNode, format: nil)
+        engine.connect(sampler, to: engine.mainMixerNode, format: nil)
         engine.prepare()
 
         do {
