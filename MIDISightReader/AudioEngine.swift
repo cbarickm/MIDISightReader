@@ -86,7 +86,7 @@ final class AudioEngine {
                 self.restart(reason: "output device changed")
             }
         }
-        log("observing \(AVAudioEngine.configurationChangeNotification.rawValue)")
+        log("observing \(Notification.Name.AVAudioEngineConfigurationChange.rawValue)")
     }
 
     /// Reconnects the graph against whatever output device is current and starts
