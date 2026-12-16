@@ -21,6 +21,10 @@ final class AudioLog {
     let maxBytes: Int
 
     private let lock = NSLock()
+    /// Kept open between writes: every note now logs several lines, and an
+    /// open/seek/write/close per line was costing syscalls on the main thread.
+    private var handle: FileHandle?
+    private var bytesWritten = 0
 
     private static let stamp: DateFormatter = {
         let formatter = DateFormatter()
@@ -47,6 +51,7 @@ final class AudioLog {
         if !FileManager.default.fileExists(atPath: self.fileURL.path) {
             FileManager.default.createFile(atPath: self.fileURL.path, contents: nil)
         }
+        self.bytesWritten = (try? FileManager.default.attributesOfItem(atPath: self.fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
     }
 
     /// Writes one timestamped line to the file and echoes it to stdout.
@@ -60,21 +65,25 @@ final class AudioLog {
 
         rotateIfNeeded()
 
-        if let handle = try? FileHandle(forWritingTo: fileURL) {
-            defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: data)
+        if handle == nil {
+            handle = try? FileHandle(forWritingTo: fileURL)
+            _ = try? handle?.seekToEnd()
         }
+        try? handle?.write(contentsOf: data)
+        bytesWritten += data.count
     }
 
     /// Keeps the file bounded: past `maxBytes` the old log is moved aside.
     private func rotateIfNeeded() {
-        let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
-        guard size >= maxBytes else { return }
+        guard bytesWritten >= maxBytes else { return }
+
+        try? handle?.close()
+        handle = nil
 
         let rotated = fileURL.appendingPathExtension("1")
         try? FileManager.default.removeItem(at: rotated)
         try? FileManager.default.moveItem(at: fileURL, to: rotated)
         FileManager.default.createFile(atPath: fileURL.path, contents: nil)
+        bytesWritten = 0
     }
 }

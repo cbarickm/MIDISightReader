@@ -147,15 +147,29 @@ final class AudioEngine {
         meterTask?.cancel()
         meterTask = Task { [weak self] in
             var lastNotes = -1
+            var silentWindowsWithNotes = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self else { return }
                 let peak = self.meter.take()
                 let notes = self.notesRequested
                 if notes != lastNotes || peak > 0 {
-                    self.log(String(format: "meter: peak %.4f over the last 0.5 s — %d notes requested so far", peak, notes))
-                    lastNotes = notes
+                    self.log(String(format: "meter: peak %.4f over the last 0.5 s — %d notes requested, %d held", peak, notes, self.heldNotes.count))
                 }
+                // Notes started in a window that rendered (near) nothing is the
+                // voice-starvation signature. Two windows in a row and the
+                // sampler is stuck: free its voices so the next key sounds.
+                if notes != lastNotes {
+                    if peak < 0.0005 { silentWindowsWithNotes += 1 } else { silentWindowsWithNotes = 0 }
+                } else {
+                    silentWindowsWithNotes = 0
+                }
+                if silentWindowsWithNotes >= 2 {
+                    self.log("audio STALLED: notes requested but mixer silent — held=\(self.heldNotes.count); sending All Notes Off + All Sound Off")
+                    self.panicStopAll()
+                    silentWindowsWithNotes = 0
+                }
+                lastNotes = notes
             }
         }
     }
@@ -209,13 +223,17 @@ final class AudioEngine {
     // MARK: - Playing
 
     private var notesRequested = 0
+    /// Keys we have told the sampler to start and not yet told to stop. A count
+    /// that climbs without bound is the voice-pile-up signature.
+    private var heldNotes: Set<UInt8> = []
 
     func noteOn(note: UInt8, velocity: UInt8) {
         ensureRunning(reason: "noteOn \(note)")
         notesRequested += 1
+        heldNotes.insert(note)
         // Every note is logged: the file rotates on size, so a full 500-note
         // evaluation is kept and an earlier session is moved aside, not lost.
-        log("noteOn \(note) vel \(velocity) #\(notesRequested) — running=\(engine.isRunning), font=\(loadedFontName ?? "none")")
+        log("noteOn \(note) vel \(velocity) #\(notesRequested) — running=\(engine.isRunning), held=\(heldNotes.count), font=\(loadedFontName ?? "none")")
         sampler.startNote(note, withVelocity: velocity, onChannel: 0)
     }
 
@@ -229,7 +247,20 @@ final class AudioEngine {
     }
 
     func noteOff(note: UInt8) {
+        heldNotes.remove(note)
+        log("noteOff \(note) — held=\(heldNotes.count)")
         sampler.stopNote(note, onChannel: 0)
+    }
+
+    /// Frees the sampler's voices: stops every held note and sends All Notes Off
+    /// (CC 123) and All Sound Off (CC 120). Used when the meter shows notes
+    /// being requested while the mixer renders nothing.
+    private func panicStopAll() {
+        for note in heldNotes {
+            sampler.stopNote(note, onChannel: 0)
+        }
+        sampler.sendController(123, withValue: 0, onChannel: 0)   // All Notes Off
+        sampler.sendController(120, withValue: 0, onChannel: 0)   // All Sound Off
     }
 
     /// Plays a plain middle C and logs the full state — the quickest way to tell
