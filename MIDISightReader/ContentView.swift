@@ -31,7 +31,8 @@ struct ContentView: View {
     }
 
     var body: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 18) {
+            // Row 1 — what to practise: pool group, then pool.
             HStack(spacing: 20) {
                 Picker("Group", selection: $selectedGroup) {
                     ForEach(NotePoolGroup.allCases) { group in
@@ -56,19 +57,10 @@ struct ContentView: View {
                     midiManager.feedbackText = nil
                     keyboardFocused = true
                 }
+            }
 
-                Picker("Size", selection: $staffScalePercent) {
-                    Text("100%").tag(100)
-                    Text("150%").tag(150)
-                    Text("200%").tag(200)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .onChange(of: staffScalePercent) { _, _ in
-                    keyboardFocused = true
-                }
-
+            // Row 2 — how to practise: drill direction and staff size.
+            HStack(spacing: 20) {
                 Picker("Mode", selection: drillMode) {
                     ForEach(DrillMode.allCases) { mode in
                         Text(mode.title).tag(mode)
@@ -81,8 +73,21 @@ struct ContentView: View {
                     midiManager.mode = DrillMode(rawValue: raw) ?? .nameTheNote
                     keyboardFocused = true
                 }
+
+                Picker("Size", selection: $staffScalePercent) {
+                    Text("100%").tag(100)
+                    Text("150%").tag(150)
+                    Text("200%").tag(200)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: staffScalePercent) { _, _ in
+                    keyboardFocused = true
+                }
             }
 
+            // Row 3 — session status and controls.
             HStack(spacing: 18) {
                 HStack(spacing: 8) {
                     Text("STREAK")
