@@ -1,37 +1,44 @@
 Piano SoundFont used by MIDISightReader
 ======================================
 
-File:     piano.sf2  (32 MB)
-SHA-256:  c278464b823daf9c52106c0957f752817da0e52964817ff682fe3a8d2f8446ce
+File:     piano.sf2  (55 MB)
+SHA-256:  d9f5157720963671906727ca2e12b3293fd822c831bb0de477dd1c5f3ad37108
 
 What it is
 ----------
-GeneralUser GS v2.0.1 by S. Christian Collins — a General MIDI/GS bank whose
-preset 0 (bank 0 / program 0, "Standard 1") is an acoustic grand piano. It
-loads on the melodic default bank 121/0 as well. This is the original font
-the app shipped with and the one restored after the YDP Grand attempt.
+Upright Piano KW, version 2022-02-21 — a Kawai upright piano recorded in a
+living room for the FreePats project (Gonzalo & Roberto, January 2017; Zoom H1
+stereo recorder at player head height). 2 velocity layers, samples looped
+where needed. Chosen by the user on 2026-12-16 over GeneralUser GS and the
+rejected YDP Grand after auditioning an offline render.
 
-Do NOT reinstall YDP Grand Piano (Yamaha Disklavier, 113 MB): it was tried on
-2026-12-16 and rejected — the user found its sound "truly awful". A local copy
-of the old font lives at ~/Downloads/GeneralUser-GS/piano.sf2 (identical
-SHA-256).
+Note: it renders about 10 dB quieter than GeneralUser GS (peak ~-6 dB vs 0 dB
+for single notes in our 11 s demo). The app currently applies masterGain -8 dB
+per sampler for headroom, so it will sound noticeably softer; consider raising
+masterGain if that is too quiet.
 
 Preset layout
 -------------
-287 presets (13 kits); the app asks for program 0, bank 121/0 first and falls
-back to bank 0/0. That resolves to the acoustic grand piano preset.
+One preset ("Upright Piano KW"), bank 0 / program 0. It loads via the melodic
+default bank 121/0 as well, so the existing 121/0-then-0/0 fallback works.
 
 Licence
 -------
-GeneralUser GS License v2.0: free to use in music and software projects,
-private or commercial, and may be modified/repackaged with the bank. Some
-contained samples came from freely available SoundFont sites with uncertain
-provenance (see documentation/LICENSE.txt in the GeneralUser GS download).
+Creative Commons CC0 1.0 public domain dedication — no attribution required.
+https://creativecommons.org/publicdomain/zero/1.0/
 
-  GeneralUser GS by S. Christian Collins
-  http://www.schristiancollins.com
+Source: https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SF2-20220221.7z
+Local archive + readme/cc0.txt: ~/Downloads/UprightPianoKW/
 
-Source: ~/Downloads/GeneralUser-GS/piano.sf2 (GeneralUser GS v2.0.1 release)
+Previous font
+-------------
+GeneralUser GS v2.0.1 by S. Christian Collins (32 MB, SHA-256
+c278464b823daf9c52106c0957f752817da0e52964817ff682fe3a8d2f8446ce) — the
+original app font, superseded on 2026-12-16. Copy retained at
+~/Downloads/GeneralUser-GS/piano.sf2.
+
+Do NOT reinstate YDP Grand Piano (Yamaha Disklavier, 113 MB, CC BY 3.0): tried
+on 2026-12-16 and rejected by the user as "truly awful".
 
 Installing
 ----------
@@ -44,12 +51,8 @@ belong in the repo). To use it:
   2. The app picks piano.sf2 first; any other .sf2 works too, because it falls
      back to the first SoundFont it finds.
 
-Replacement candidates (under evaluation, 2026-12-16)
------------------------------------------------------
-- Upright Piano KW (CC0 public domain, no credit required; Kawai upright,
-  stereo, 2 velocity layers; 27 MB download, 57 MB SF2) — sounds warmer and
-  about 10 dB quieter than GeneralUser GS; demo render was promising.
-  https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SF2-20220221.7z
+Other candidates considered
+---------------------------
 - Salamander Grand Piano V3 (CC BY 3.0, Alexander Holm; Yamaha C5, 16 velocity
   layers, 296 MB download / ~1.27 GB SF2). Best detail but huge — loading it
   into four AVAudioUnitSamplers could be heavy in RAM.
