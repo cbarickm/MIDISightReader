@@ -1,35 +1,37 @@
 Piano SoundFont used by MIDISightReader
 ======================================
 
-File:     piano.sf2  (113 MB)
-SHA-256:  8757076aecf80abdad1e8f8f6168370399b06f94481796986e6e75ceca09ad21
+File:     piano.sf2  (32 MB)
+SHA-256:  c278464b823daf9c52106c0957f752817da0e52964817ff682fe3a8d2f8446ce
 
 What it is
 ----------
-YDP Grand Piano — a Yamaha Disklavier Pro grand, multi-sampled (multiple
-velocity layers per note) and played by computer for perfectly repeatable
-takes. A large step up from a General MIDI piano patch.
+GeneralUser GS v2.0.1 by S. Christian Collins — a General MIDI/GS bank whose
+preset 0 (bank 0 / program 0, "Standard 1") is an acoustic grand piano. It
+loads on the melodic default bank 121/0 as well. This is the original font
+the app shipped with and the one restored after the YDP Grand attempt.
+
+Do NOT reinstall YDP Grand Piano (Yamaha Disklavier, 113 MB): it was tried on
+2026-12-16 and rejected — the user found its sound "truly awful". A local copy
+of the old font lives at ~/Downloads/GeneralUser-GS/piano.sf2 (identical
+SHA-256).
 
 Preset layout
 -------------
-One preset: "Grand Piano", bank 0, program 0. The app tries the General MIDI
-melodic bank first and falls back to bank 0, so either layout works; a font
-with several presets will load preset 0.
+287 presets (13 kits); the app asks for program 0, bank 121/0 first and falls
+back to bank 0/0. That resolves to the acoustic grand piano preset.
 
 Licence
 -------
-Creative Commons Attribution 3.0 (CC BY 3.0) — free for commercial use with
-credit. Required credit:
+GeneralUser GS License v2.0: free to use in music and software projects,
+private or commercial, and may be modified/repackaged with the bank. Some
+contained samples came from freely available SoundFont sites with uncertain
+provenance (see documentation/LICENSE.txt in the GeneralUser GS download).
 
-  Grand piano samples: Zenph Studios Yamaha Disklavier Pro Piano Multisamples
-  for OLPC (Dr. Mikhail Krishtal and team, Zenph Studios; donated to the OLPC
-  sample library via Dr. Richard Boulanger). SoundFont assembled by
-  roberto@zenvoid.org for the FreePats project.
+  GeneralUser GS by S. Christian Collins
+  http://www.schristiancollins.com
 
-  https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html
-  https://creativecommons.org/licenses/by/3.0/
-
-Source: https://freepats.zenvoid.org/Piano/YDP-GrandPiano/YDP-GrandPiano-SF2-20160804.tar.bz2
+Source: ~/Downloads/GeneralUser-GS/piano.sf2 (GeneralUser GS v2.0.1 release)
 
 Installing
 ----------
@@ -42,10 +44,16 @@ belong in the repo). To use it:
   2. The app picks piano.sf2 first; any other .sf2 works too, because it falls
      back to the first SoundFont it finds.
 
-Alternatives
-------------
-- UprightPianoKW (CC0, no attribution, 27 MB) — warmer upright, smaller:
+Replacement candidates (under evaluation, 2026-12-16)
+-----------------------------------------------------
+- Upright Piano KW (CC0 public domain, no credit required; Kawai upright,
+  stereo, 2 velocity layers; 27 MB download, 57 MB SF2) — sounds warmer and
+  about 10 dB quieter than GeneralUser GS; demo render was promising.
   https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SF2-20220221.7z
-- Salamander Grand Piano (CC BY 3.0, 296 MB) — 16 velocity layers, the most
-  detailed free piano:
+- Salamander Grand Piano V3 (CC BY 3.0, Alexander Holm; Yamaha C5, 16 velocity
+  layers, 296 MB download / ~1.27 GB SF2). Best detail but huge — loading it
+  into four AVAudioUnitSamplers could be heavy in RAM.
   https://freepats.zenvoid.org/Piano/SalamanderGrandPiano/SalamanderGrandPiano-SF2-V3+20200602.tar.xz
+- Salamander C5 Light (Ziya Mete Demircan, 24.5 MB, 7 velocity layers) —
+  non-commercial licence only; avoid if licensing is a concern.
+  https://sites.google.com/view/hed-sounds/salamander-c5-light
