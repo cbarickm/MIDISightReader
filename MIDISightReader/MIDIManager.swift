@@ -17,6 +17,8 @@ final class MIDIManager {
     var currentSpelling: SpellingPreference = NotePool.allPools[0].spelling
     /// Fixed melodies for the selected pool; empty means notes are drawn at random.
     private var currentPassages: [[UInt32]] = []
+    /// Fixed chord passages for the selected pool (each step is 1+ notes).
+    private var currentChordPassages: [[[UInt32]]] = []
     /// Which passage to deal next, so phrases come up in order and do not repeat
     /// until the whole set has been played through.
     private var passageCursor = 0
@@ -24,7 +26,9 @@ final class MIDIManager {
     /// Switches to a pool: its notes, its spelling and its passages. The notes
     /// are set last because that assignment deals the first bar.
     func select(_ pool: NotePool) {
+        cancelChordCollection()
         currentPassages = pool.passages
+        currentChordPassages = pool.chordPassages
         passageCursor = 0
         currentSpelling = pool.spelling
         currentPool = pool.notes
@@ -51,12 +55,15 @@ final class MIDIManager {
     var completedStreaks: Int { streak.completedRuns }
     var correctCount: Int { streak.correctTotal }
     var missedCount: Int { streak.missedTotal }
-    /// The bar of notes being read, one note per correct answer.
+    /// The bar of notes being read, one step per correct answer. A step is a
+    /// single note or a chord.
     private(set) var measure = Measure()
-    /// The note the player must name right now.
-    var currentNote: UInt32 {
-        mode == .evaluation ? evaluationNote : (measure.currentNote ?? 60)
+    /// The notes the player must answer right now (one note, or a chord).
+    var currentGroup: [UInt32] {
+        mode == .evaluation ? [evaluationNote] : (measure.currentGroup ?? [60])
     }
+    /// The lowest note of the current prompt, for single-note callers.
+    var currentNote: UInt32 { currentGroup.first ?? 60 }
     var activeNotes: Set<UInt32> = []
 
     // MARK: Evaluation run
@@ -88,9 +95,14 @@ final class MIDIManager {
         dealNewMeasure()
     }
 
-    /// Deals the next bar: the pool's next fixed passage when it has them,
-    /// otherwise eight notes drawn at random from its notes.
+    /// Deals the next bar: the pool's next fixed chord passage, next fixed
+    /// melody, or eight notes drawn at random from its notes.
     private func dealNewMeasure() {
+        if !currentChordPassages.isEmpty {
+            measure = Measure(groups: currentChordPassages[passageCursor % currentChordPassages.count])
+            passageCursor += 1
+            return
+        }
         if !currentPassages.isEmpty {
             measure = Measure(notes: currentPassages[passageCursor % currentPassages.count])
             passageCursor += 1
@@ -105,6 +117,7 @@ final class MIDIManager {
     private func beginNewTask() {
         // Cancel whatever the previous task still had queued.
         judgementSerial += 1
+        cancelChordCollection()
         isAwaitingAdvance = false
         feedbackText = nil
         dealNewMeasure()
@@ -198,18 +211,32 @@ final class MIDIManager {
         Task { @MainActor in
             // Sound first and unconditionally: every key pressed is heard, in
             // every mode and whatever the drill is showing or grading.
-            // Played in the staff note's octave so a wrong answer compares like
-            // for like, clamped to the valid MIDI range for high notes.
-            let octaveBase = (self.currentNote / 12) * 12
+            // Played in the octave of a matching target note when there is one
+            // (chords can span hands), otherwise the current note's octave.
+            let targetGroup = self.currentGroup
+            let matchingTarget = targetGroup.first {
+                NoteSpelling(note: $0, preferring: self.currentSpelling)
+                    .matches(letter: letter, accidental: accidental)
+            }
+            let octaveBase = ((matchingTarget ?? self.currentNote) / 12) * 12
             let played = min(octaveBase + UInt32(pitchClass(for: letter, accidental: accidental)), 127)
             self.audioEngine.noteOn(note: UInt8(clamping: played), velocity: 100)
-            try? await Task.sleep(for: .milliseconds(220))
-            self.audioEngine.noteOff(note: UInt8(clamping: played))
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(220))
+                self.audioEngine.noteOff(note: UInt8(clamping: played))
+            }
 
             self.logInput("input typed \(letter.rawValue.uppercased()) — mode=\(self.mode.rawValue), awaiting=\(self.isAwaitingAdvance)")
             // Typing answers the naming drill and the evaluation, never placement.
             guard self.mode != .placeTheNote else { return }
-            self.judge(typed: letter, accidental: accidental, answeredAt: answeredAt)
+            if self.mode == .nameTheNote && targetGroup.count > 1 {
+                // A chord is typed as its letters in quick succession; each
+                // letter sounds immediately and the set is judged together.
+                self.collectTypedChord(letter: letter, accidental: accidental)
+            } else {
+                try? await Task.sleep(for: .milliseconds(220))
+                self.judge(typed: letter, accidental: accidental, answeredAt: answeredAt)
+            }
         }
     }
 
@@ -234,6 +261,118 @@ final class MIDIManager {
         }
     }
 
+    // MARK: - Chord input
+
+    /// Notes received from MIDI for the chord currently being collected.
+    private var pendingChordNotes: Set<UInt32> = []
+    /// Typed letters for the chord currently being collected, keyed by
+    /// letter + accidental so C♯ and C♮ stay distinct.
+    private var pendingTypedChord: Set<String> = []
+    private var chordCollectionTask: Task<Void, Never>?
+    private var typedChordTask: Task<Void, Never>?
+    private var chordCollectionSerial = 0
+    private var typedChordSerial = 0
+
+    private func chordKey(_ letter: NoteLetter, _ accidental: NoteAccidental) -> String {
+        "\(letter.rawValue)\(accidental.rawValue)"
+    }
+
+    private func targetChordKeys() -> Set<String> {
+        Set(currentGroup.map { note in
+            let spelling = NoteSpelling(note: note, preferring: currentSpelling)
+            return chordKey(spelling.letter, spelling.accidental)
+        })
+    }
+
+    /// Cancels any half-collected chord and clears both pending sets.
+    private func cancelChordCollection() {
+        chordCollectionTask?.cancel()
+        chordCollectionTask = nil
+        typedChordTask?.cancel()
+        typedChordTask = nil
+        chordCollectionSerial += 1
+        typedChordSerial += 1
+        pendingChordNotes.removeAll()
+        pendingTypedChord.removeAll()
+    }
+
+    /// Collects simultaneous MIDI notes for a chord prompt. All notes pressed
+    /// within a short window count as one answer; the chord is judged as soon
+    /// as the exact target set has arrived, or when the window closes.
+    @MainActor
+    private func collectChordNote(_ note: UInt32) {
+        guard !isAwaitingAdvance else { return }
+        let target = Set(currentGroup)
+        pendingChordNotes.insert(note)
+        if pendingChordNotes == target {
+            judgeChord()
+            return
+        }
+        if chordCollectionTask == nil {
+            chordCollectionSerial += 1
+            let serial = chordCollectionSerial
+            chordCollectionTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(140))
+                guard self.chordCollectionSerial == serial, !self.isAwaitingAdvance else { return }
+                self.judgeChord()
+            }
+        }
+    }
+
+    @MainActor
+    private func judgeChord() {
+        guard !isAwaitingAdvance else { return }
+        chordCollectionTask?.cancel()
+        chordCollectionTask = nil
+        chordCollectionSerial += 1
+        let target = Set(currentGroup)
+        let played = pendingChordNotes
+        pendingChordNotes.removeAll()
+        let isCorrect = played == target
+        let names = currentGroup.map { midiNoteName($0) }.joined(separator: "+")
+        logInput("judge chord \(names): \(isCorrect ? "correct" : "wrong")")
+        if isCorrect { registerCorrectAnswer() } else { registerWrongAnswer() }
+    }
+
+    /// Collects typed letters for a chord prompt. A wrong letter fails at once;
+    /// the exact target set succeeds at once; a partial chord waits briefly
+    /// for the remaining letters.
+    @MainActor
+    private func collectTypedChord(letter: NoteLetter, accidental: NoteAccidental) {
+        guard !isAwaitingAdvance else { return }
+        let target = targetChordKeys()
+        let key = chordKey(letter, accidental)
+        pendingTypedChord.insert(key)
+        if !target.contains(key) || pendingTypedChord == target {
+            judgeTypedChord()
+            return
+        }
+        if typedChordTask == nil {
+            typedChordSerial += 1
+            let serial = typedChordSerial
+            typedChordTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                guard self.typedChordSerial == serial, !self.isAwaitingAdvance else { return }
+                self.judgeTypedChord()
+            }
+        }
+    }
+
+    @MainActor
+    private func judgeTypedChord() {
+        guard !isAwaitingAdvance else { return }
+        typedChordTask?.cancel()
+        typedChordTask = nil
+        typedChordSerial += 1
+        let target = targetChordKeys()
+        let played = pendingTypedChord
+        pendingTypedChord.removeAll()
+        let isCorrect = played == target
+        let names = currentGroup.map { midiNoteName($0) }.joined(separator: "+")
+        logInput("judge typed chord \(names): \(isCorrect ? "correct" : "wrong")")
+        if isCorrect { registerCorrectAnswer() } else { registerWrongAnswer() }
+    }
+
     // MARK: - Placing the note
 
     /// Judges a click on the staff against the lit key, and sounds what the
@@ -253,7 +392,10 @@ final class MIDIManager {
 
         // One prompt takes one judgement, so a burst of clicks scores once.
         guard !isAwaitingAdvance else { return }
-        let isCorrect = placed == currentNote
+        let target = currentGroup
+        // Placement mode grades one note per click; a chord prompt needs
+        // simultaneous input, so a single click cannot answer it.
+        let isCorrect = target.count == 1 && placed == target[0]
         measure.place(at: position, correct: isCorrect)
 
         if isCorrect {
@@ -330,6 +472,7 @@ final class MIDIManager {
     private func registerCorrectAnswer() {
         guard !isAwaitingAdvance else { return }
         isAwaitingAdvance = true
+        cancelChordCollection()
         judgementSerial += 1
         let serial = judgementSerial
         feedbackText = "CORRECT"
@@ -361,6 +504,7 @@ final class MIDIManager {
         // audible, but they neither stack misses nor rewind the bar again.
         guard !isAwaitingAdvance else { return }
         isAwaitingAdvance = true
+        cancelChordCollection()
         judgementSerial += 1
         let serial = judgementSerial
         streak.recordWrong()
@@ -384,6 +528,7 @@ final class MIDIManager {
     func resetCounters() {
         // Cancel whatever the previous answer still had queued.
         judgementSerial += 1
+        cancelChordCollection()
         isAwaitingAdvance = false
         streak.reset()
         celebration = nil
@@ -414,7 +559,10 @@ final class MIDIManager {
                     self.registerEvaluationMiss()
                 }
             case .nameTheNote:
-                if note == self.currentNote {
+                let target = self.currentGroup
+                if target.count > 1 {
+                    self.collectChordNote(note)
+                } else if note == self.currentNote {
                     self.registerCorrectAnswer()
                 } else {
                     self.registerWrongAnswer()

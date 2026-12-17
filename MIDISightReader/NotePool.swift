@@ -31,6 +31,15 @@ func staffPosition(for note: UInt32, spelling: SpellingPreference = .sharps) -> 
     return (octave - 4) * 7 + diatonicInOctave
 }
 
+/// The three groups shown in the Note Pool selector.
+enum NotePoolGroup: String, CaseIterable, Identifiable, Sendable {
+    case alfred = "Alfred's"
+    case sightReading = "Sight Reading (SR)"
+    case custom = "Custom Note Pools"
+
+    var id: String { rawValue }
+}
+
 struct NotePool: Identifiable, Hashable {
     let title: String
     let notes: Set<UInt32>
@@ -40,8 +49,23 @@ struct NotePool: Identifiable, Hashable {
     /// Fixed eight-note melodies, dealt in order instead of drawing notes at
     /// random. Empty means the pool shuffles its notes as before.
     var passages: [[UInt32]] = []
+    /// Fixed chord passages: each step is one answer and may contain several
+    /// simultaneous notes. Used by the C-position chord pool.
+    var chordPassages: [[[UInt32]]] = []
 
     var id: String { title }
+
+    /// Which dropdown group this pool belongs to.
+    var group: NotePoolGroup {
+        if title.hasPrefix("1A ·") || title.hasPrefix("1B ·") { return .alfred }
+        if title.hasPrefix("SR ·") { return .sightReading }
+        return .custom
+    }
+
+    /// Pools in one selector group, in their original order.
+    static func pools(in group: NotePoolGroup) -> [NotePool] {
+        allPools.filter { $0.group == group }
+    }
 
     static let allPools: [NotePool] = [
         // MARK: Lesson Book 1A
@@ -152,6 +176,13 @@ struct NotePool: Identifiable, Hashable {
                  notes: [53, 55, 57, 58, 60, 62, 64, 65],
                  spelling: .flats,
                  passages: SightReadingPassages.fMajorAccidentals),
+
+        // MARK: Custom chord pool
+        // C position in both hands, with simultaneous notes: each step is a
+        // single note or a 2-3 note chord, read and played together.
+        NotePool(title: "Custom · C Position Chords (Both Hands)",
+                 notes: [48, 50, 52, 53, 55, 60, 62, 64, 65, 67],
+                 chordPassages: ChordPassages.cPositionChords),
 
         // MARK: Practice extras beyond the 1A/1B positions
         NotePool(title: "Extra · C-Position, RH Octave", notes: [60, 62, 64, 65, 67, 69, 71, 72]),

@@ -12,7 +12,8 @@ import AppKit
 
 struct ContentView: View {
     @State private var midiManager = MIDIManager()
-    @State private var selectedPool: NotePool = NotePool.allPools[0]
+    @State private var selectedGroup: NotePoolGroup = .alfred
+    @State private var selectedPool: NotePool = NotePool.pools(in: .alfred).first ?? NotePool.allPools[0]
     @State private var showMIDIDebug = false
 
     @FocusState private var keyboardFocused: Bool
@@ -32,8 +33,20 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 24) {
             HStack(spacing: 20) {
+                Picker("Group", selection: $selectedGroup) {
+                    ForEach(NotePoolGroup.allCases) { group in
+                        Text(group.rawValue).tag(group)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: selectedGroup) { _, newGroup in
+                    guard let first = NotePool.pools(in: newGroup).first else { return }
+                    selectedPool = first
+                    keyboardFocused = true
+                }
+
                 Picker("Note Pool", selection: $selectedPool) {
-                    ForEach(NotePool.allPools) { pool in
+                    ForEach(NotePool.pools(in: selectedGroup)) { pool in
                         Text(pool.title).tag(pool)
                     }
                 }
@@ -136,7 +149,7 @@ struct ContentView: View {
                 StaffView(
                     // An evaluation prompts one note at a time; the bar only
                     // exists for the drills that read across it.
-                    notes: isEvaluation ? [midiManager.currentNote] : midiManager.measure.notes,
+                    groups: isEvaluation ? [[midiManager.currentNote]] : midiManager.measure.groups,
                     currentIndex: isEvaluation ? 0 : midiManager.measure.index,
                     feedbackText: midiManager.feedbackText,
                     showBassStaff: isEvaluation || selectedPool.notes.contains(where: { $0 < 60 }),
@@ -159,7 +172,7 @@ struct ContentView: View {
                     StreakCelebrationView(celebration: midiManager.celebration)
                 }
 
-                Text(midiManager.mode.instruction)
+                Text(instruction)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
@@ -269,6 +282,14 @@ struct ContentView: View {
             .padding(12)
         }
     }
+    /// One line telling the player what to do right now.
+    private var instruction: String {
+        if midiManager.mode == .nameTheNote && midiManager.currentGroup.count > 1 {
+            return "Play the chord together  ·  or type its letters quickly"
+        }
+        return midiManager.mode.instruction
+    }
+
     /// One "LABEL n" pair for the session counters.
     private func counter(_ title: String, value: Int, colour: Color) -> some View {
         HStack(spacing: 6) {

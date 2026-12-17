@@ -6,9 +6,10 @@
 import SwiftUI
 
 struct StaffView: View {
-    /// The measure being read, drawn left to right.
-    let notes: [UInt32]
-    /// Which note of that measure the player must answer now.
+    /// The measure being read, drawn left to right. Each element is one step:
+    /// a single note or a chord of simultaneous notes.
+    let groups: [[UInt32]]
+    /// Which step of that measure the player must answer now.
     let currentIndex: Int
     let feedbackText: String?
     let showBassStaff: Bool
@@ -56,8 +57,8 @@ struct StaffView: View {
     /// Half-steps (staff steps) from the lowest line to the highest: four lines apart.
     private let staffSpan = 8
 
-    /// Barlines come from the note values: every note is drawn as a quarter
-    /// note, in 4/4, so a bar closes every four notes.
+    /// Barlines come from the note values: every step is drawn as a quarter
+    /// note (or quarter-note chord), in 4/4, so a bar closes every four steps.
     private let beatsPerBar: Double = 4
     private let noteBeats: Double = 1
 
@@ -103,15 +104,15 @@ struct StaffView: View {
                     bassBottomY = bottomY
                 }
 
-                // Lay the measure out across the staff: the first note starts a
+                // Lay the measure out across the staff: the first step starts a
                 // fixed inset after the clef, the last stops short of the edge.
                 let firstNoteX = leftPadding + clefRegionWidth + 28
                 let lastNoteX = logicalWidth - leftPadding - 24
-                let count = max(notes.count, 1)
+                let count = max(groups.count, 1)
                 let step = count > 1 ? (lastNoteX - firstNoteX) / CGFloat(count - 1) : 0
 
                 // Barlines fall where the accumulated note values close a bar.
-                for x in barlineXPositions(noteCount: notes.count,
+                for x in barlineXPositions(noteCount: groups.count,
                                            firstNoteX: firstNoteX,
                                            lastNoteX: lastNoteX,
                                            rightLimit: logicalWidth - leftPadding,
@@ -121,32 +122,27 @@ struct StaffView: View {
                                 trebleBottomY: trebleBottomY, bassBottomY: bassBottomY)
                 }
 
-                // Draw the notes last so they sit on top of both staves. Left-hand
+                // Draw the steps last so they sit on top of both staves. Left-hand
                 // notes are placed on the bass staff; middle C and above use treble.
-                for (index, note) in notes.enumerated() {
-                    // In focus mode the staff shows nothing but the note to play.
+                for (index, group) in groups.enumerated() {
+                    // In focus mode the staff shows nothing but the step to play.
                     if hideOtherNotes && index != currentIndex { continue }
                     // Placing a note means the note itself must not be visible —
                     // and neither may notes already answered, or they read as
                     // answers still sitting on the staff.
                     if placementMode { continue }
                     let noteX = firstNoteX + CGFloat(index) * step
-                    // Notes already answered fade back; the note being asked and
+                    // Steps already answered fade back; the step being asked and
                     // the ones still to read stay fully visible to read ahead.
                     let noteOpacity = index < currentIndex ? 0.25 : 1.0
                     let noteFeedback = index == currentIndex ? feedback : NoteFeedback()
-
-                    if let bassBottomY, note < bassCutoff {
-                        drawNote(context: context, bottomLineY: bassBottomY,
-                                 bottomPosition: bassBottomPosition, noteX: noteX,
-                                 note: note, noteOpacity: noteOpacity,
-                                 feedback: noteFeedback)
-                    } else {
-                        drawNote(context: context, bottomLineY: trebleBottomY,
-                                 bottomPosition: trebleBottomPosition, noteX: noteX,
-                                 note: note, noteOpacity: noteOpacity,
-                                 feedback: noteFeedback)
-                    }
+                    drawGroup(context: context,
+                              group: group,
+                              noteX: noteX,
+                              noteOpacity: noteOpacity,
+                              feedback: noteFeedback,
+                              trebleBottomY: trebleBottomY,
+                              bassBottomY: bassBottomY)
                 }
 
                 // The player's click, drawn in the slot the note belongs in so
@@ -221,7 +217,8 @@ struct StaffView: View {
     /// than the 60 pt the staff reserved before, so existing pools keep their
     /// exact layout.
     private var bottomClearance: CGFloat {
-        let lowest = deepestPoolPosition ?? notes.map { staffPosition(for: $0, spelling: spelling) }.min() ?? 0
+        let allNotes = groups.flatMap { $0 }
+        let lowest = deepestPoolPosition ?? allNotes.map { staffPosition(for: $0, spelling: spelling) }.min() ?? 0
         let bottomPosition = showBassStaff ? bassBottomPosition : trebleBottomPosition
         let drop = CGFloat(max(0, bottomPosition - lowest)) * (staffLineSpacing / 2)
         return max(60, drop + 44)
@@ -282,69 +279,192 @@ struct StaffView: View {
         }
     }
 
-    private func drawNote(context: GraphicsContext,
-                          bottomLineY: CGFloat,
-                          bottomPosition: Int,
-                          noteX: CGFloat,
-                          note: UInt32,
-                          noteOpacity: Double = 1,
-                          feedback: NoteFeedback) {
-        let position = staffPosition(for: note, spelling: spelling)
-        let noteY = yPosition(for: position, bottomLineY: bottomLineY, bottomPosition: bottomPosition)
+    /// Draws one step: normally a single note, or a chord of simultaneous
+    /// notes. Notes below middle C go on the bass staff when it is shown;
+    /// middle C and above go on the treble staff.
+    private func drawGroup(context: GraphicsContext,
+                           group: [UInt32],
+                           noteX: CGFloat,
+                           noteOpacity: Double,
+                           feedback: NoteFeedback,
+                           trebleBottomY: CGFloat,
+                           bassBottomY: CGFloat?) {
+        let sorted = group.sorted()
+        var bassNotes: [UInt32] = []
+        var trebleNotes: [UInt32] = []
+        if bassBottomY != nil {
+            for note in sorted {
+                if note < bassCutoff { bassNotes.append(note) } else { trebleNotes.append(note) }
+            }
+        } else {
+            trebleNotes = sorted
+        }
+        if !trebleNotes.isEmpty {
+            drawChordOnStaff(context: context,
+                             notes: trebleNotes,
+                             bottomLineY: trebleBottomY,
+                             bottomPosition: trebleBottomPosition,
+                             noteX: noteX,
+                             noteOpacity: noteOpacity,
+                             feedback: feedback)
+        }
+        if !bassNotes.isEmpty, let bassBottomY {
+            drawChordOnStaff(context: context,
+                             notes: bassNotes,
+                             bottomLineY: bassBottomY,
+                             bottomPosition: bassBottomPosition,
+                             noteX: noteX,
+                             noteOpacity: noteOpacity,
+                             feedback: feedback)
+        }
 
-        // Ledger lines are staff furniture: they stay put while the note moves.
-        drawLedgerLines(context: context, position: position, bottomLineY: bottomLineY,
-                        bottomPosition: bottomPosition, noteX: noteX)
+        if let burst = feedback.burst {
+            let ys = sorted.map { note -> CGFloat in
+                let onBass = bassBottomY != nil && note < bassCutoff
+                let bottomY = onBass ? (bassBottomY ?? trebleBottomY) : trebleBottomY
+                let bottomPos = onBass ? bassBottomPosition : trebleBottomPosition
+                return yPosition(for: staffPosition(for: note, spelling: spelling),
+                                 bottomLineY: bottomY, bottomPosition: bottomPos)
+            }
+            let minY = ys.min() ?? 0
+            let maxY = ys.max() ?? 0
+            drawBurst(context: context,
+                      centre: CGPoint(x: noteX, y: (minY + maxY) / 2),
+                      progress: burst)
+        }
+    }
+
+    /// Draws one chord (one or more notes) on a single staff with a shared
+    /// stem, proper accidental columns, and the answer feedback applied to the
+    /// whole chord as one object.
+    private func drawChordOnStaff(context: GraphicsContext,
+                                  notes: [UInt32],
+                                  bottomLineY: CGFloat,
+                                  bottomPosition: Int,
+                                  noteX: CGFloat,
+                                  noteOpacity: Double,
+                                  feedback: NoteFeedback) {
+        let items: [(note: UInt32, position: Int, accidental: NoteAccidental)] = notes.sorted().map { note in
+            let noteSpelling = NoteSpelling(note: note, preferring: spelling)
+            return (note, staffPosition(for: note, spelling: spelling), noteSpelling.accidental)
+        }
+        guard !items.isEmpty else { return }
 
         let noteHeadWidth: CGFloat = 11
         let noteHeadHeight: CGFloat = 8
-        let centre = CGPoint(x: noteX + feedback.offsetX, y: noteY)
-        let noteSpelling = NoteSpelling(note: note, preferring: spelling)
+        let middlePosition = bottomPosition + 4
+        let s = staffLineSpacing
+
+        // Noteheads a second apart are offset sideways so they do not overlap,
+        // as in engraved sheet music. Alternate sides in a cluster of seconds.
+        var headX: [CGFloat] = Array(repeating: noteX, count: items.count)
+        var lastOffset: CGFloat = 0
+        for i in 1..<items.count {
+            if items[i].position - items[i - 1].position == 1 {
+                let offset: CGFloat = lastOffset == 0 ? 0.55 * noteHeadWidth : 0
+                headX[i] = noteX + offset
+                lastOffset = offset
+            } else {
+                lastOffset = 0
+            }
+        }
+
+        let ys = items.map { yPosition(for: $0.position, bottomLineY: bottomLineY, bottomPosition: bottomPosition) }
+        let minY = ys.min() ?? 0
+        let maxY = ys.max() ?? 0
+        let centre = CGPoint(x: noteX, y: (minY + maxY) / 2)
+
+        // Stem direction: the note farthest from the middle line decides; a
+        // tie (including a single note on the middle line) points down.
+        let maxUp = items.map { $0.position - middlePosition }.max() ?? 0
+        let maxDown = items.map { middlePosition - $0.position }.max() ?? 0
+        let stemUp = maxDown > maxUp
+
+        // Accidentals: highest accidental closest to the noteheads (column 0);
+        // lower ones shift left when a glyph would collide vertically.
+        var accidentalColumns: [Int: Int] = [:]
+        var columns: [[Int]] = []
+        let accidentalIndices = items.indices
+            .filter { items[$0].accidental != .natural }
+            .sorted { items[$0].position > items[$1].position }
+        for idx in accidentalIndices {
+            let pos = items[idx].position
+            var placed = false
+            for col in columns.indices {
+                if columns[col].allSatisfy({ abs($0 - pos) >= 5 }) {
+                    columns[col].append(pos)
+                    accidentalColumns[idx] = col
+                    placed = true
+                    break
+                }
+            }
+            if !placed {
+                accidentalColumns[idx] = columns.count
+                columns.append([pos])
+            }
+        }
+
+        // Ledger lines are staff furniture: they stay put while the chord moves.
+        for (i, item) in items.enumerated() {
+            drawLedgerLines(context: context, position: item.position, bottomLineY: bottomLineY,
+                            bottomPosition: bottomPosition, noteX: headX[i])
+        }
+
+        let accidentalColumnWidth = 1.0 * s + 0.15 * s
+        let accidentalGap = 0.20 * s
 
         context.drawLayer { layer in
             layer.opacity = feedback.opacity * noteOpacity
-            // Scale about the note head so it grows and collapses in place.
+            layer.translateBy(x: feedback.offsetX, y: 0)
             layer.translateBy(x: centre.x, y: centre.y)
             layer.scaleBy(x: feedback.scale, y: feedback.scale)
             layer.translateBy(x: -centre.x, y: -centre.y)
 
-            let headRect = CGRect(x: centre.x - noteHeadWidth / 2,
-                                  y: centre.y - noteHeadHeight / 2,
+            // Accidentals sit immediately left of their notehead, in columns.
+            for (i, item) in items.enumerated() {
+                guard item.accidental != .natural, let col = accidentalColumns[i] else { continue }
+                let rightExtent = accidentalRightExtent(item.accidental) * s
+                let centreX = headX[i] - noteHeadWidth / 2 - accidentalGap - rightExtent
+                    - CGFloat(col) * accidentalColumnWidth
+                drawAccidental(item.accidental, context: layer, at: CGPoint(x: centreX, y: ys[i]))
+            }
+
+            // Noteheads.
+            for (i, _) in items.enumerated() {
+                let rect = CGRect(x: headX[i] - noteHeadWidth / 2,
+                                  y: ys[i] - noteHeadHeight / 2,
                                   width: noteHeadWidth,
                                   height: noteHeadHeight)
-            layer.fill(Path(ellipseIn: headRect), with: .color(.primary))
-
-            // The accidental sits in its own column, left of the note head,
-            // and shares the head's motion during feedback.
-            if noteSpelling.accidental != .natural {
-                drawAccidental(noteSpelling.accidental,
-                               context: layer,
-                               at: CGPoint(x: centre.x - noteHeadWidth / 2 - 11,
-                                           y: centre.y))
+                layer.fill(Path(ellipseIn: rect), with: .color(.primary))
             }
 
-            // Stem up below the middle line, down at or above it.
-            let middlePosition = bottomPosition + 4
-            let stemUp = position < middlePosition
+            // One shared stem for the chord.
+            let stemX: CGFloat
+            let stemStartY: CGFloat
+            let stemEndY: CGFloat
             if stemUp {
-                let stemX = centre.x + noteHeadWidth / 2 - 1
-                let stemPath = Path { p in
-                    p.move(to: CGPoint(x: stemX, y: centre.y))
-                    p.addLine(to: CGPoint(x: stemX, y: centre.y - staffLineSpacing * 3.5))
-                }
-                layer.stroke(stemPath, with: .color(.primary), lineWidth: 1.4)
+                stemX = (headX.max() ?? noteX) + noteHeadWidth / 2 - 1
+                stemStartY = maxY
+                stemEndY = minY - s * 3.5
             } else {
-                let stemX = centre.x - noteHeadWidth / 2 + 1
-                let stemPath = Path { p in
-                    p.move(to: CGPoint(x: stemX, y: centre.y))
-                    p.addLine(to: CGPoint(x: stemX, y: centre.y + staffLineSpacing * 3.5))
-                }
-                layer.stroke(stemPath, with: .color(.primary), lineWidth: 1.4)
+                stemX = (headX.min() ?? noteX) - noteHeadWidth / 2 + 1
+                stemStartY = minY
+                stemEndY = maxY + s * 3.5
             }
+            var stemPath = Path()
+            stemPath.move(to: CGPoint(x: stemX, y: stemStartY))
+            stemPath.addLine(to: CGPoint(x: stemX, y: stemEndY))
+            layer.stroke(stemPath, with: .color(.primary), lineWidth: 1.4)
         }
+    }
 
-        if let burst = feedback.burst {
-            drawBurst(context: context, centre: CGPoint(x: noteX, y: noteY), progress: burst)
+    /// How far an accidental extends to the right of its centre, in staff
+    /// spaces, so its right edge can sit a fixed gap from the notehead.
+    private func accidentalRightExtent(_ accidental: NoteAccidental) -> CGFloat {
+        switch accidental {
+        case .sharp: return 0.48
+        case .flat: return 0.36
+        case .natural: return 0.45
         }
     }
 
@@ -441,14 +561,16 @@ struct StaffView: View {
 
 #Preview {
     VStack {
-        StaffView(notes: [60, 62, 64, 65, 67, 69, 71, 72], currentIndex: 0,
+        StaffView(groups: [[60], [62], [64], [65], [67], [69], [71], [72]], currentIndex: 0,
                   feedbackText: nil, showBassStaff: false)      // a full treble measure
-        StaffView(notes: [48, 50, 52, 53, 55, 57, 59, 60], currentIndex: 3,
+        StaffView(groups: [[48], [50], [52], [53], [55], [57], [59], [60]], currentIndex: 3,
                   feedbackText: "INCORRECT", showBassStaff: true) // bass measure, mid-bar
-        StaffView(notes: [67], currentIndex: 0,
+        StaffView(groups: [[67]], currentIndex: 0,
                   feedbackText: "CORRECT", showBassStaff: false)  // single-note pool
-        StaffView(notes: [43, 45, 47, 48, 50], currentIndex: 4,
+        StaffView(groups: [[43], [45], [47], [48], [50]], currentIndex: 4,
                   feedbackText: nil, showBassStaff: true)         // short measure
+        StaffView(groups: [[60, 64, 67], [62], [64, 67], [60], [48, 52, 55], [50], [53], [55]],
+                  currentIndex: 0, feedbackText: nil, showBassStaff: true) // chords
     }
     .padding()
 }

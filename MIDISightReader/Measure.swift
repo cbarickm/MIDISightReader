@@ -18,7 +18,8 @@ struct Measure: Equatable {
     /// two progress systems never drift apart.
     static let length = StreakTracker.streakLength
 
-    private var stored: [UInt32] = []
+    /// Each step is one answer: a single note or a chord of simultaneous notes.
+    private var stored: [[UInt32]] = []
     private var cursor = 0
     /// Where the player last clicked on the staff, and whether it was right.
     /// It lives with the bar so it cannot outlive the note it belongs to:
@@ -29,8 +30,12 @@ struct Measure: Equatable {
     init() {}
 
     init(notes: [UInt32], index: Int = 0) {
-        stored = notes
-        cursor = notes.isEmpty ? 0 : min(max(index, 0), notes.count - 1)
+        self.init(groups: notes.map { [$0] }, index: index)
+    }
+
+    init(groups: [[UInt32]], index: Int = 0) {
+        stored = groups.map { $0.sorted() }
+        cursor = stored.isEmpty ? 0 : min(max(index, 0), stored.count - 1)
     }
 
     /// Deals a new measure of `length` notes drawn from `pool`.
@@ -45,18 +50,25 @@ struct Measure: Equatable {
         return Measure(notes: notes)
     }
 
-    var notes: [UInt32] { stored }
+    /// The steps in the bar: each is a single note or a chord.
+    var groups: [[UInt32]] { stored }
+    /// Flattened notes, for callers that only need the pitch set.
+    var notes: [UInt32] { stored.flatMap { $0 } }
     var index: Int { cursor }
 
-    /// The note being answered, or nil when no measure is dealt yet.
-    var currentNote: UInt32? {
+    /// The notes being answered together, or nil when no measure is dealt yet.
+    var currentGroup: [UInt32]? {
         stored.indices.contains(cursor) ? stored[cursor] : stored.last
     }
+
+    /// The note being answered, or nil when no measure is dealt yet. For a
+    /// chord this is its lowest note; single-note callers use it unchanged.
+    var currentNote: UInt32? { currentGroup?.first }
 
     /// True when the player is back at the start of the bar.
     var isAtStart: Bool { cursor == 0 }
 
-    /// Notes still to come, including the current one.
+    /// Steps still to come, including the current one.
     var remaining: Int { max(0, stored.count - cursor) }
 
     /// Position the player last placed, nil once the bar has moved on.
