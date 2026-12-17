@@ -34,9 +34,10 @@ final class AudioEngine {
         for sampler in samplers {
             engine.attach(sampler)
             engine.connect(sampler, to: engine.mainMixerNode, format: nil)
-            // The meter measured peaks above 2.0 with dense playing, which
-            // clips at the output. Pull each sampler down 8 dB for headroom.
-            sampler.masterGain = -8
+            // Upright Piano KW is ~10 dB quieter than the old GeneralUser GS
+            // font, so run the samplers at unity gain instead of the old -8 dB
+            // headroom trim. The meter still watches for clipping.
+            sampler.masterGain = 0
         }
 
         log("engine init: attaching \(samplers.count) samplers → main mixer (no reverb) — pid \(ProcessInfo.processInfo.processIdentifier)")
