@@ -19,9 +19,8 @@ final class MIDIManager {
     private var currentPassages: [[UInt32]] = []
     /// Fixed chord passages for the selected pool (each step is 1+ notes).
     private var currentChordPassages: [[[UInt32]]] = []
-    /// Which passage to deal next, so phrases come up in order and do not repeat
-    /// until the whole set has been played through.
-    private var passageCursor = 0
+    /// Shuffled non-repeating order for the selected pool's passages.
+    private var passageDeck = PassageDeck()
 
     /// Switches to a pool: its notes, its spelling and its passages. The notes
     /// are set last because that assignment deals the first bar.
@@ -29,7 +28,8 @@ final class MIDIManager {
         cancelChordCollection()
         currentPassages = pool.passages
         currentChordPassages = pool.chordPassages
-        passageCursor = 0
+        var generator = SystemRandomNumberGenerator()
+        passageDeck.reset(count: pool.passageCount, using: &generator)
         currentSpelling = pool.spelling
         currentPool = pool.notes
     }
@@ -96,19 +96,21 @@ final class MIDIManager {
     }
 
     /// Deals the next bar: the pool's next fixed chord passage, next fixed
-    /// melody, or eight notes drawn at random from its notes.
+    /// melody, or eight notes drawn at random from its notes. Fixed passages
+    /// come from a shuffled deck, so none repeats until the whole pool has
+    /// been cycled through.
     private func dealNewMeasure() {
+        var generator = SystemRandomNumberGenerator()
         if !currentChordPassages.isEmpty {
-            measure = Measure(groups: currentChordPassages[passageCursor % currentChordPassages.count])
-            passageCursor += 1
+            let index = passageDeck.next(count: currentChordPassages.count, using: &generator)
+            measure = Measure(groups: currentChordPassages[index])
             return
         }
         if !currentPassages.isEmpty {
-            measure = Measure(notes: currentPassages[passageCursor % currentPassages.count])
-            passageCursor += 1
+            let index = passageDeck.next(count: currentPassages.count, using: &generator)
+            measure = Measure(notes: currentPassages[index])
             return
         }
-        var generator = SystemRandomNumberGenerator()
         measure = Measure.random(from: currentPool, using: &generator)
     }
 

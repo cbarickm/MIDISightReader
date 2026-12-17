@@ -55,6 +55,22 @@ struct NotePool: Identifiable, Hashable {
 
     var id: String { title }
 
+    /// True when the pool deals fixed passages rather than random notes.
+    var isPreprogrammed: Bool { !passages.isEmpty || !chordPassages.isEmpty }
+
+    /// Number of fixed passages in the pool (0 for random pools).
+    var passageCount: Int {
+        !chordPassages.isEmpty ? chordPassages.count : passages.count
+    }
+
+    /// Title shown in the Note Pool picker, with the passage count when the
+    /// pool is pre-programmed.
+    var pickerTitle: String {
+        guard isPreprogrammed else { return title }
+        let noun = passageCount == 1 ? "passage" : "passages"
+        return "\(title) — \(passageCount) \(noun)"
+    }
+
     /// Which dropdown group this pool belongs to.
     var group: NotePoolGroup {
         if title.hasPrefix("1A ·") || title.hasPrefix("1B ·") { return .alfred }

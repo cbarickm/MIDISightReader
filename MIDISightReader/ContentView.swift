@@ -48,7 +48,7 @@ struct ContentView: View {
 
                 Picker("Note Pool", selection: $selectedPool) {
                     ForEach(NotePool.pools(in: selectedGroup)) { pool in
-                        Text(pool.title).tag(pool)
+                        Text(pool.pickerTitle).tag(pool)
                     }
                 }
                 .pickerStyle(.menu)
