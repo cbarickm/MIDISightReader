@@ -13,19 +13,20 @@ func midiNoteName(_ note: UInt32) -> String {
 
 // Returns diatonic step position relative to C4 (= 0).
 // E4 (treble staff bottom line) = 2. Each step = half a staff-line-spacing.
-func staffPosition(for note: UInt32) -> Int {
-    let chromatic = Int(note % 12)
+// The spelling decides which line or space a black key sits on: F♯ is on the
+// F line, B♭ on the B line. The default keeps the sharp reading used by the
+// evaluation.
+func staffPosition(for note: UInt32, spelling: SpellingPreference = .sharps) -> Int {
     let octave = Int(note / 12) - 1
     let diatonicInOctave: Int
-    switch chromatic {
-    case 0, 1:   diatonicInOctave = 0  // C / C#
-    case 2, 3:   diatonicInOctave = 1  // D / D#
-    case 4:      diatonicInOctave = 2  // E
-    case 5, 6:   diatonicInOctave = 3  // F / F#
-    case 7, 8:   diatonicInOctave = 4  // G / G#
-    case 9, 10:  diatonicInOctave = 5  // A / A#
-    case 11:     diatonicInOctave = 6  // B
-    default:     diatonicInOctave = 0
+    switch NoteSpelling(note: note, preferring: spelling).letter {
+    case .c: diatonicInOctave = 0
+    case .d: diatonicInOctave = 1
+    case .e: diatonicInOctave = 2
+    case .f: diatonicInOctave = 3
+    case .g: diatonicInOctave = 4
+    case .a: diatonicInOctave = 5
+    case .b: diatonicInOctave = 6
     }
     return (octave - 4) * 7 + diatonicInOctave
 }
@@ -112,6 +113,45 @@ struct NotePool: Identifiable, Hashable {
         NotePool(title: "Bass Notes (Lower)",
                  notes: [48, 50, 52, 53]),
                  // C3–F3, the bottom half: C3 D3 E3 F3
+
+        // MARK: Sight-reading drills
+        // Graded exercise pools mirroring the progression of free online
+        // sight-reading curricula (sight-reading-practice.app, epiano.org,
+        // pebblepiano.com, songtive.com, clefsight.com) and the historical
+        // public-domain Sight Reading Exercises Op.45 (Sartorio/Schäfer).
+        // Each pool deals original four-bar phrases from SightReadingPassages.
+        NotePool(title: "SR · Treble 5 Notes (C4–G4)",
+                 notes: [60, 62, 64, 65, 67],
+                 passages: SightReadingPassages.trebleFive),
+        NotePool(title: "SR · Bass 5 Notes (C3–G3)",
+                 notes: [48, 50, 52, 53, 55],
+                 passages: SightReadingPassages.bassFive),
+        NotePool(title: "SR · Treble Staff (E4–F5)",
+                 notes: [64, 65, 67, 69, 71, 72, 74, 76, 77],
+                 passages: SightReadingPassages.trebleStaff),
+        NotePool(title: "SR · Bass Staff (G2–A3)",
+                 notes: [43, 45, 47, 48, 50, 52, 53, 55, 57],
+                 passages: SightReadingPassages.bassStaff),
+        NotePool(title: "SR · Steps & Skips (Treble, C4–C5)",
+                 notes: [60, 62, 64, 65, 67, 69, 71, 72],
+                 passages: SightReadingPassages.stepsSkipsTreble),
+        NotePool(title: "SR · Steps & Skips (Bass, C3–B3)",
+                 notes: [48, 50, 52, 53, 55, 57, 59],
+                 passages: SightReadingPassages.stepsSkipsBass),
+        NotePool(title: "SR · Ledger Lines (Treble, A3–C6)",
+                 notes: [57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+                 passages: SightReadingPassages.ledgerTreble),
+        NotePool(title: "SR · Grand Staff (C3–C5)",
+                 notes: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+                 passages: SightReadingPassages.grandStaff),
+        NotePool(title: "SR · Accidentals · F♯ (G Major)",
+                 notes: [55, 57, 59, 60, 62, 64, 66, 67],
+                 spelling: .sharps,
+                 passages: SightReadingPassages.gMajorAccidentals),
+        NotePool(title: "SR · Accidentals · B♭ (F Major)",
+                 notes: [53, 55, 57, 58, 60, 62, 64, 65],
+                 spelling: .flats,
+                 passages: SightReadingPassages.fMajorAccidentals),
 
         // MARK: Practice extras beyond the 1A/1B positions
         NotePool(title: "Extra · C-Position, RH Octave", notes: [60, 62, 64, 65, 67, 69, 71, 72]),

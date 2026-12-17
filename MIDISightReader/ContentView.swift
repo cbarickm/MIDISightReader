@@ -147,7 +147,7 @@ struct ContentView: View {
                     hideOtherNotes: isEvaluation || hideUpcomingNotes,
                     deepestPoolPosition: isEvaluation
                         ? staffPosition(for: evaluationNotes.first ?? 36)
-                        : selectedPool.notes.map { staffPosition(for: $0) }.min(),
+                        : selectedPool.notes.map { staffPosition(for: $0, spelling: selectedPool.spelling) }.min(),
                     placementMode: midiManager.mode == .placeTheNote,
                     placedPosition: midiManager.placedPosition,
                     placedCorrect: midiManager.placedCorrect,

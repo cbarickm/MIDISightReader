@@ -221,7 +221,7 @@ struct StaffView: View {
     /// than the 60 pt the staff reserved before, so existing pools keep their
     /// exact layout.
     private var bottomClearance: CGFloat {
-        let lowest = deepestPoolPosition ?? notes.map { staffPosition(for: $0) }.min() ?? 0
+        let lowest = deepestPoolPosition ?? notes.map { staffPosition(for: $0, spelling: spelling) }.min() ?? 0
         let bottomPosition = showBassStaff ? bassBottomPosition : trebleBottomPosition
         let drop = CGFloat(max(0, bottomPosition - lowest)) * (staffLineSpacing / 2)
         return max(60, drop + 44)
@@ -289,7 +289,7 @@ struct StaffView: View {
                           note: UInt32,
                           noteOpacity: Double = 1,
                           feedback: NoteFeedback) {
-        let position = staffPosition(for: note)
+        let position = staffPosition(for: note, spelling: spelling)
         let noteY = yPosition(for: position, bottomLineY: bottomLineY, bottomPosition: bottomPosition)
 
         // Ledger lines are staff furniture: they stay put while the note moves.
